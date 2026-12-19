@@ -35,7 +35,12 @@ DEFAULT_BARCODES = [
 def seed_database(db: Session) -> None:
     # 1. Roles
     role_map: dict[str, Role] = {}
-    for role_name, desc in [("ADMIN", "System administrator"), ("OFFICER", "LMPC enforcement officer")]:
+    for role_name, desc in [
+        ("ADMIN", "System administrator"),
+        ("OFFICER", "LMPC enforcement officer"),
+        ("AUDITOR", "LMPC compliance auditor"),
+        ("CONSUMER", "Public consumer verification account"),
+    ]:
         role = db.query(Role).filter(Role.name == role_name).first()
         if not role:
             role = Role(name=role_name, description=desc)
@@ -45,10 +50,12 @@ def seed_database(db: Session) -> None:
 
     # 2. Default Users
     default_users = [
-        ("admin@iris.gov.in", "IRIS Administrator", "Admin@123", "ADMIN"),
-        ("officer@iris.gov.in", "LMPC Field Officer", "Officer@123", "OFFICER"),
+        ("admin@iris.gov.in", "IRIS Administrator", "Admin@123", "ADMIN", "National HQ"),
+        ("officer@iris.gov.in", "LMPC Field Officer", "Officer@123", "OFFICER", "Zone 3, New Delhi"),
+        ("auditor@iris.gov.in", "Senior Compliance Auditor", "Auditor@123", "AUDITOR", "National Audit"),
+        ("consumer@iris.gov.in", "Consumer Citizen", "Consumer@123", "CONSUMER", "New Delhi"),
     ]
-    for email, full_name, password, role_name in default_users:
+    for email, full_name, password, role_name, zone in default_users:
         user = db.query(User).filter(User.email == email).first()
         if not user:
             user = User(
@@ -56,9 +63,12 @@ def seed_database(db: Session) -> None:
                 full_name=full_name,
                 hashed_password=hash_password(password),
                 role_id=role_map[role_name].id,
+                zone=zone,
                 is_active=True,
             )
             db.add(user)
+        elif user.zone is None:
+            user.zone = zone
     db.flush()
 
     # 3. Product Categories

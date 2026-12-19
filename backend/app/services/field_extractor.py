@@ -39,10 +39,10 @@ UNIT_ALIASES = {
 ANCHOR_LEXICONS: dict[str, list[str]] = {
     "mrp": ["MRP", "M.R.P", "Max Ret Price", "Maximum Retail Price", "अधिकतम खुदरा मूल्य"],
     "net_quantity": ["Net Qty", "Net Vol", "Net Weight", "Net Wt", "शुद्ध मात्रा"],
-    "manufacture_date": ["Mfg Date", "Mfd", "MFG DATE", "Packed", "Pkd Date", "निर्माण तिथि"],
-    "expiry_date": ["Exp Date", "Best Before", "Use By", "समाप्ति तिथि"],
-    "manufacturer": ["Mfg by", "Mfd by", "Manufactured by", "Packed by", "Marketed by", "निर्मित"],
-    "consumer_care": ["Consumer Care", "Customer Care", "Helpline", "Toll Free"],
+    "manufacture_date": ["Date of Manufacture", "Date of Mfg", "Mfg Date", "Mfd", "MFG DATE", "Packed", "Pkd Date", "निर्माण तिथि"],
+    "expiry_date": ["Exp Date", "Expiry Date", "Best Before", "Use By", "समाप्ति तिथि"],
+    "manufacturer": ["Manufactured & Marketed by", "Mfg by", "Mfd by", "Manufactured by", "Packed by", "Marketed by", "निर्मित"],
+    "consumer_care": ["Customer Care Details", "Consumer Care", "Customer Care", "Helpline", "Toll Free"],
     "generic_name": ["Generic Name", "Commodity", "Product Name"],
 }
 
@@ -136,12 +136,16 @@ def build_logical_lines(tokens: list[NormalizedToken]) -> list[list[NormalizedTo
 
 def _matches_anchor(text: str, anchors: list[str]) -> str | None:
     norm_text = re.sub(r"[.:]", "", text.lower())
+    compact_text = re.sub(r"[\s.:/&_-]", "", text.lower())
     words = re.findall(r"[\w]+", norm_text)
     for anchor in anchors:
         al = re.sub(r"[.:]", "", anchor.lower()).strip()
         if not al:
             continue
         if al in norm_text:
+            return anchor
+        compact_al = re.sub(r"[\s.:/&_-]", "", al)
+        if len(compact_al) >= 5 and compact_al in compact_text:
             return anchor
         # Scale Levenshtein tolerance by anchor length so short 3-char anchors (MRP, Mfd) don't cross-match
         max_dist = 1 if len(al) <= 4 else ANCHOR_MAX_LEVENSHTEIN
@@ -153,42 +157,94 @@ def _matches_anchor(text: str, anchors: list[str]) -> str | None:
     return None
 
 
+def _is_non_value_header(text: str) -> bool:
+    t = text.strip()
+    if t.endswith(":") and not any(ch.isdigit() for ch in t):
+        return True
+    compact = re.sub(r"[\s.:/&_-]", "", t.lower())
+    if compact in {"lotno", "batchno", "usp", "uspe", "inclofalltaxes", "mrp", "netwt", "useby", "dateofmfg"}:
+        return True
+    return False
+
+
+def _has_contact_details(text: str) -> bool:
+    t = text.strip()
+    digits = re.sub(r"\D", "", t)
+    if "@" in t or re.search(r"\b(?:www\.|https?://|\.[a-z]{2,3}\b)", t, re.IGNORECASE):
+        return True
+    if len(digits) >= 7:
+        return True
+    return False
+
+
 def _find_spatial_value(
     anchor_tok: NormalizedToken,
     all_tokens: list[NormalizedToken],
-    eps_y: int = 35,
-    eps_x: int = 80,
+    *,
+    field_name: str = "",
+    is_numeric: bool = False,
+    eps_y: int = 55,
+    eps_x: int = 90,
 ) -> NormalizedToken | None:
     ax1, ay1, ax2, ay2 = anchor_tok.bbox_norm
     ay_c = (ay1 + ay2) / 2.0
     ax_c = (ax1 + ax2) / 2.0
 
-    best_tok: NormalizedToken | None = None
-    best_dist = float("inf")
+    search_eps_y = max(eps_y, 140) if field_name == "consumer_care" else eps_y
+    search_eps_x = max(eps_x, 220) if field_name == "consumer_care" else eps_x
+
+    best_horiz: NormalizedToken | None = None
+    best_horiz_dist = float("inf")
+    best_vert: NormalizedToken | None = None
+    best_vert_dist = float("inf")
+    best_care_contact: NormalizedToken | None = None
+    best_care_dist = float("inf")
+
     for cand in all_tokens:
         if cand is anchor_tok or cand.surface_layer != anchor_tok.surface_layer:
             continue
+        if _is_non_value_header(cand.text):
+            continue
+        if is_numeric and not any(ch.isdigit() for ch in cand.text):
+            continue
+        if field_name == "mrp" and re.search(r"\d{5,}/", cand.text):
+            continue
+        if field_name in ("manufacture_date", "expiry_date") and not re.search(r"(\d{1,2}[-/]\d{2,4}|20\d{2}|[A-Za-z]{3,9}\s+20\d{2})", cand.text):
+            continue
+
         cx1, cy1, cx2, cy2 = cand.bbox_norm
         cy_c = (cy1 + cy2) / 2.0
         cx_c = (cx1 + cx2) / 2.0
 
-        # Horizontal right on same line
-        if cx1 >= ax2 - 5 and abs(cy_c - ay_c) <= eps_y:
-            dist = cx1 - ax2
-            if dist < best_dist:
-                best_dist = dist
-                best_tok = cand
+        if field_name == "consumer_care" and _has_contact_details(cand.text):
+            same_or_below = cy1 >= ay1 - 20 and abs(cx_c - ax_c) <= search_eps_x
+            if same_or_below:
+                d = max(0.0, cy1 - ay2) + abs(cx_c - ax_c) * 0.4
+                if d < best_care_dist:
+                    best_care_dist = d
+                    best_care_contact = cand
+
+        # Horizontal right on same line (preferred)
+        if cx1 >= ax2 - 5 and abs(cy_c - ay_c) <= search_eps_y:
+            dist = cx1 - ax2 + abs(cy_c - ay_c) * 0.5
+            if dist < best_horiz_dist:
+                best_horiz_dist = dist
+                best_horiz = cand
         # Vertical below
-        elif cy1 >= ay2 - 5 and abs(cx_c - ax_c) <= eps_x:
+        elif cy1 >= ay2 - 5 and abs(cx_c - ax_c) <= search_eps_x:
             dist = (cy1 - ay2) + abs(cx_c - ax_c) * 0.5
-            if dist < best_dist:
-                best_dist = dist
-                best_tok = cand
-    return best_tok
+            if dist < best_vert_dist:
+                best_vert_dist = dist
+                best_vert = cand
+
+    if field_name == "consumer_care" and best_care_contact is not None:
+        return best_care_contact
+    return best_horiz if best_horiz is not None else best_vert
 
 
 def normalize_mrp(raw: str) -> tuple[str | None, str | None, str, str | None]:
-    m = re.search(r"(?:Rs\.?|₹|\bMRP\b)\s*[.:/-]?\s*(\d+(?:\.\d{1,2})?)", raw, re.IGNORECASE)
+    m_lead = re.match(r"^\s*(\d+(?:\.\d{1,2})?)\s+(?:Rs\.?|₹)", raw, re.IGNORECASE)
+    m = m_lead or re.search(r"(?:Rs\.?|₹|\bMRP\b)\s*[.:/-]?\s*(\d+(?:\.\d{1,2})?)", raw, re.IGNORECASE)
     if not m:
         m = re.search(r"(\d+(?:\.\d{1,2})?)", raw)
     if not m:
@@ -302,10 +358,62 @@ def extract_fields_from_tokens(
     lines = build_logical_lines(filtered)
     candidates: list[ExtractedFieldCandidate] = []
 
-    # Also detect barcode (EAN-13 / UPC-A)
+    # Collect known FSSAI / Lic license regions and digit strings so cropped license tokens aren't misread as barcodes
+    lic_digit_strings = [
+        re.sub(r"\D", "", tok.text)
+        for tok in filtered
+        if re.search(r"(?:fssai|fssa['`]?|lic\s*[:.]?\s*no|\blic\b)", tok.text, re.IGNORECASE)
+    ]
+    fssai_anchors = [
+        tok for tok in filtered
+        if re.search(r"(?:fssai|fssa['`]?|lic\s*[:.]?\s*no|\blic\b)", tok.text, re.IGNORECASE)
+    ]
+
+    def _is_fssai_number(digits: str, cand_tok: NormalizedToken) -> bool:
+        if any(digits in lic_d for lic_d in lic_digit_strings if len(lic_d) >= 12):
+            return True
+        for ft in fssai_anchors:
+            if cand_tok.surface_layer == ft.surface_layer:
+                dy = cand_tok.bbox_norm[1] - ft.bbox_norm[1]
+                if -15 <= dy <= 55 and abs(cand_tok.bbox_norm[0] - ft.bbox_norm[0]) <= 220:
+                    return True
+        return False
+
+    # Also detect barcode (EAN-13 / UPC-A), skipping FSSAI license numbers and merging split digit groups per line
+    seen_barcodes: set[str] = set()
+    for line in lines:
+        line_joined = " ".join(t.text for t in line)
+        if re.search(r"(?:fssai|fssa['`]?|lic\s*[:.]?\s*no|\blic\b)", line_joined, re.IGNORECASE):
+            continue
+        digit_parts = [t for t in line if re.fullmatch(r"\d{4,10}", t.text)]
+        if len(digit_parts) >= 2:
+            merged_digits = "".join(t.text for t in digit_parts)
+            if 12 <= len(merged_digits) <= 14 and merged_digits not in seen_barcodes:
+                if _is_fssai_number(merged_digits, digit_parts[0]):
+                    continue
+                seen_barcodes.add(merged_digits)
+                candidates.append(
+                    ExtractedFieldCandidate(
+                        field_name="barcode",
+                        raw_value=merged_digits,
+                        canonical_value=merged_digits,
+                        unit=None,
+                        si_base_value=None,
+                        si_base_unit=None,
+                        confidence=min(t.confidence for t in digit_parts),
+                        bbox_norm=digit_parts[0].bbox_norm,
+                        surface_layer=digit_parts[0].surface_layer,
+                        status="VALID",
+                    )
+                )
     for tok in filtered:
+        if re.search(r"(?:fssai|fssa['`]?|lic\s*[:.]?\s*no|\blic\b)", tok.text, re.IGNORECASE):
+            continue
         m_bar = re.search(r"\b(\d{12,14})\b", tok.text)
-        if m_bar:
+        if m_bar and m_bar.group(1) not in seen_barcodes:
+            if _is_fssai_number(m_bar.group(1), tok):
+                continue
+            seen_barcodes.add(m_bar.group(1))
             candidates.append(
                 ExtractedFieldCandidate(
                     field_name="barcode",
@@ -339,14 +447,22 @@ def extract_fields_from_tokens(
                 anchor_pattern = r"[\s.:/-]*".join(re.escape(ch) for ch in re.sub(r"[.:]", "", matched_anchor))
                 stripped = re.sub(anchor_pattern, "", tok.text, flags=re.IGNORECASE).strip(" :.-")
                 is_numeric_field = field_name in ("mrp", "net_quantity", "manufacture_date", "expiry_date")
-                has_inline_val = (
-                    any(ch.isdigit() for ch in stripped)
-                    if is_numeric_field
-                    else (len(stripped) >= 2 and any(ch.isalnum() for ch in stripped))
-                )
+                if field_name == "consumer_care":
+                    has_inline_val = _has_contact_details(stripped)
+                else:
+                    has_inline_val = (
+                        any(ch.isdigit() for ch in stripped)
+                        if is_numeric_field
+                        else (len(stripped) >= 2 and any(ch.isalnum() for ch in stripped))
+                    )
                 val_tok = tok if has_inline_val else None
                 if val_tok is None:
-                    val_tok = _find_spatial_value(tok, filtered)
+                    val_tok = _find_spatial_value(
+                        tok,
+                        filtered,
+                        field_name=field_name,
+                        is_numeric=is_numeric_field,
+                    )
 
                 if val_tok is None:
                     continue
@@ -426,5 +542,135 @@ def extract_fields_from_tokens(
                         )
                     )
                 break  # One token matches at most one anchor field
+
+    # Disambiguate vertically shifted MFG / EXP inkjet stamps when both anchors collide on one date token
+    mfg_idx = next((i for i, c in enumerate(candidates) if c.field_name == "manufacture_date"), None)
+    exp_idx = next((i for i, c in enumerate(candidates) if c.field_name == "expiry_date"), None)
+    if mfg_idx is not None and exp_idx is not None:
+        mfg_c = candidates[mfg_idx]
+        exp_c = candidates[exp_idx]
+        if mfg_c.surface_layer == exp_c.surface_layer and mfg_c.canonical_value == exp_c.canonical_value:
+            col_x = exp_c.bbox_norm[0]
+            col_y = exp_c.bbox_norm[1]
+            col_dates: list[tuple[NormalizedToken, str]] = []
+            for tok in filtered:
+                if tok.surface_layer != exp_c.surface_layer:
+                    continue
+                if abs(tok.bbox_norm[0] - col_x) <= 80 and abs(tok.bbox_norm[1] - col_y) <= 150:
+                    iso_d, _, _ = normalize_date(tok.text, forbid_future=False, today=today)
+                    if iso_d is not None:
+                        col_dates.append((tok, iso_d))
+            col_dates.sort(key=lambda pair: pair[0].bbox_norm[1])
+            if len(col_dates) >= 2 and col_dates[0][1] != col_dates[-1][1]:
+                top_tok, _ = col_dates[0]
+                bot_tok, _ = col_dates[-1]
+                mfg_iso, mfg_status, mfg_flag = normalize_date(top_tok.text, forbid_future=True, today=today)
+                exp_iso, exp_status, exp_flag = normalize_date(bot_tok.text, forbid_future=False, today=today)
+                candidates[mfg_idx] = ExtractedFieldCandidate(
+                    field_name="manufacture_date",
+                    raw_value=top_tok.text,
+                    canonical_value=mfg_iso,
+                    unit="ISO_DATE",
+                    si_base_value=None,
+                    si_base_unit=None,
+                    confidence=top_tok.confidence,
+                    bbox_norm=top_tok.bbox_norm,
+                    surface_layer=top_tok.surface_layer,
+                    status=mfg_status,
+                    violation_flag=mfg_flag,
+                )
+                candidates[exp_idx] = ExtractedFieldCandidate(
+                    field_name="expiry_date",
+                    raw_value=bot_tok.text,
+                    canonical_value=exp_iso,
+                    unit="ISO_DATE",
+                    si_base_value=None,
+                    si_base_unit=None,
+                    confidence=bot_tok.confidence,
+                    bbox_norm=bot_tok.bbox_norm,
+                    surface_layer=bot_tok.surface_layer,
+                    status=exp_status,
+                    violation_flag=exp_flag,
+                )
+
+    # Fallback recovery for manufacturer when anchor prefix (e.g. "Mfd & Mkt by:") is garbled in small print
+    if not any(c.field_name == "manufacturer" for c in candidates):
+        mfg_tok: NormalizedToken | None = None
+        for tok in filtered:
+            u = tok.text.upper()
+            if re.search(r"\b(?:PVT|LTD|LLP|LIMITED|PRIVATE)\b", u) or (
+                any(k in u for k in ("FOODS", "INDUSTRIES", "FOODPARK", "FOOD PARK", "PVTLTD"))
+                and not any(bad in u for bad in ("PACKAGING", "PROBIOTIC"))
+            ):
+                mfg_tok = tok
+                break
+        if mfg_tok is not None:
+            cleaned_mfg = re.sub(r"^[^A-Za-z0-9]*(?:[A-Z&.\s:]{1,20}BY\s*[:\-]\s*)", "", mfg_tok.text, flags=re.IGNORECASE).strip(" :.-")
+            # Merge immediate continuation line below containing address/state/pin
+            addr_next: NormalizedToken | None = None
+            for cand in filtered:
+                if cand is mfg_tok or cand.surface_layer != mfg_tok.surface_layer:
+                    continue
+                dy = cand.bbox_norm[1] - mfg_tok.bbox_norm[3]
+                if -5 <= dy <= 55 and abs(cand.bbox_norm[0] - mfg_tok.bbox_norm[0]) <= 120:
+                    cu = cand.text.upper()
+                    if any(k in cu for k in ("PLOT", "PHASE", "ROAD", "HOBLI", "INDIA", "KARNATAKA", "MAHARASHTRA", "DELHI", "GUJARAT", "TAMIL", "BENGALURU", "MUMBAI")) or re.search(r"\d{3,6}", cu):
+                        if not _is_non_value_header(cand.text) and "NET" not in cu and "FSSAI" not in cu and "LIC" not in cu:
+                            addr_next = cand
+                            break
+            full_mfg = f"{cleaned_mfg}, {addr_next.text}" if addr_next else cleaned_mfg
+            full_mfg = full_mfg.strip(" ,.-")
+            if len(full_mfg) >= 4:
+                candidates.append(
+                    ExtractedFieldCandidate(
+                        field_name="manufacturer",
+                        raw_value=mfg_tok.text,
+                        canonical_value=full_mfg,
+                        unit=None,
+                        si_base_value=None,
+                        si_base_unit=None,
+                        confidence=mfg_tok.confidence,
+                        bbox_norm=mfg_tok.bbox_norm,
+                        surface_layer=mfg_tok.surface_layer,
+                        status="VALID",
+                    )
+                )
+
+    # Fallback recovery for generic_name / commodity when "COMMODITY:" has minor OCR prefix corruption or standalone food class
+    if not any(c.field_name == "generic_name" for c in candidates):
+        gen_tok: NormalizedToken | None = None
+        gen_val: str | None = None
+        for tok in filtered:
+            m_comm = re.search(r"(?:C?O?M{0,2}O?D|J?D?O)ITY\s*[:\-]\s*(.+)", tok.text, re.IGNORECASE)
+            if m_comm:
+                val = m_comm.group(1).strip(" .:-")
+                val = re.sub(r"^\d+(?:\.\d+)?\s*", "", val)
+                val = re.sub(r"PRDBIDTICFOOD", "PROBIOTIC FOOD", val, flags=re.IGNORECASE)
+                val = re.sub(r"PROBIOTICFOOD", "PROBIOTIC FOOD", val, flags=re.IGNORECASE)
+                if len(val) >= 3:
+                    gen_tok = tok
+                    gen_val = val
+                    break
+        if gen_tok is None:
+            for tok in filtered:
+                if tok.confidence >= 0.75 and re.search(r"\b(?:PROBIOTIC\s*FOOD|PROPRIETARY\s*FOOD|READY\s*TO\s*(?:EAT|COOK)|BREAKFAST\s*CEREAL)\b", tok.text, re.IGNORECASE):
+                    gen_tok = tok
+                    gen_val = re.sub(r"PROBIOTICFOOD", "PROBIOTIC FOOD", tok.text.strip(" .:-"), flags=re.IGNORECASE)
+                    break
+        if gen_tok is not None and gen_val:
+            candidates.append(
+                ExtractedFieldCandidate(
+                    field_name="generic_name",
+                    raw_value=gen_tok.text,
+                    canonical_value=gen_val,
+                    unit=None,
+                    si_base_value=None,
+                    si_base_unit=None,
+                    confidence=gen_tok.confidence,
+                    bbox_norm=gen_tok.bbox_norm,
+                    surface_layer=gen_tok.surface_layer,
+                    status="VALID",
+                )
+            )
 
     return candidates

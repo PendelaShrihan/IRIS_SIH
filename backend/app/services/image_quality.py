@@ -6,7 +6,7 @@ import numpy as np
 
 BLUR_MIN_THRESHOLD = 100.0
 GLARE_MAX_RATIO = 0.15
-MIN_TEXT_HEIGHT_PX = 20.0
+MIN_TEXT_HEIGHT_PX = 12.0
 MIN_FRAMING_RATIO = 0.40
 
 
@@ -69,8 +69,20 @@ def _estimate_framing_ratio(gray: np.ndarray) -> float:
         return 0.0
 
     largest = max(contours, key=cv2.contourArea)
-    x, y, bw, bh = cv2.boundingRect(largest)
+    _, _, bw, bh = cv2.boundingRect(largest)
     bbox_area = float(bw * bh)
+
+    # Also compute the union box of all significant label contours so multi-panel close-ups aren't penalized
+    min_cnt_area = total_area * 0.002
+    sig_boxes = [cv2.boundingRect(c) for c in contours if cv2.contourArea(c) >= min_cnt_area]
+    if sig_boxes:
+        ux1 = min(x for x, _, _, _ in sig_boxes)
+        uy1 = min(y for _, y, _, _ in sig_boxes)
+        ux2 = max(x + cw for x, _, cw, _ in sig_boxes)
+        uy2 = max(y + ch for _, y, _, ch in sig_boxes)
+        union_area = float((ux2 - ux1) * (uy2 - uy1))
+        bbox_area = max(bbox_area, union_area)
+
     return min(1.0, bbox_area / total_area)
 
 
@@ -96,8 +108,13 @@ def assess_image_quality(image_bytes: bytes) -> QualityAssessmentResult:
     # 1. Blur (Variance of Laplacian)
     blur_score = float(cv2.Laplacian(gray, cv2.CV_64F).var())
 
-    # 2. Glare / overexposure ratio: pixels(I > 245) / total_pixels
-    glare_ratio = float(np.count_nonzero(gray > 245)) / float(gray.size)
+    # 2. Specular glare ratio: contiguous blown-out patches (gray > 245) larger than text spacing
+    overexposed = (gray > 245).astype(np.uint8)
+    glare_k = max(25, min(height, width) // 10)
+    if glare_k % 2 == 0:
+        glare_k += 1
+    glare_core = cv2.erode(overexposed, np.ones((glare_k, glare_k), np.uint8))
+    glare_ratio = float(np.count_nonzero(glare_core)) / float(gray.size)
 
     # 3. Minimum text resolution
     text_height_px = _estimate_text_block_height(gray)

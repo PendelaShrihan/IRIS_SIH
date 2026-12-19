@@ -1,4 +1,5 @@
 from dataclasses import asdict, dataclass
+import shutil
 from typing import Any, Protocol
 
 import cv2
@@ -86,9 +87,133 @@ class PaddleOcrBackend:
         return tokens
 
 
+_rapid_ocr_singleton: Any = None
+
+
+class RapidOcrBackend:
+    """ONNX-accelerated PP-OCR backend (PaddleOCR models without PaddlePaddle)."""
+
+    def __init__(self) -> None:
+        global _rapid_ocr_singleton
+        if _rapid_ocr_singleton is None:
+            from rapidocr_onnxruntime import RapidOCR  # type: ignore
+
+            _rapid_ocr_singleton = RapidOCR()
+        self._ocr = _rapid_ocr_singleton
+
+    def recognize(self, image: np.ndarray) -> list[OcrToken]:
+        h, w = image.shape[:2]
+        scale = 1.0
+        proc = image
+        if w > 0 and w < 1200:
+            scale = 1200.0 / float(w)
+            proc = cv2.resize(
+                image,
+                (1200, max(1, int(round(h * scale)))),
+                interpolation=cv2.INTER_CUBIC,
+            )
+
+        result, _ = self._ocr(proc)
+        tokens: list[OcrToken] = []
+        if not result:
+            return tokens
+        for box, text, conf in result:
+            xs = [int(round(pt[0] / scale)) for pt in box]
+            ys = [int(round(pt[1] / scale)) for pt in box]
+            tokens.append(
+                OcrToken(
+                    text=str(text),
+                    bbox=[min(xs), min(ys), max(xs), max(ys)],
+                    confidence=round(float(conf), 4),
+                )
+            )
+        return tokens
+
+
+class TesseractOcrBackend:
+    """Lightweight Tesseract OCR fallback when PaddleOCR is not installed."""
+
+    def __init__(self) -> None:
+        import pytesseract  # type: ignore
+
+        if not shutil.which("tesseract"):
+            raise RuntimeError("tesseract binary not found")
+        self._pytesseract = pytesseract
+
+    def recognize(self, image: np.ndarray) -> list[OcrToken]:
+        rgb = cv2.cvtColor(image, cv2.COLOR_BGR2RGB) if image.ndim == 3 else image
+        data = self._pytesseract.image_to_data(
+            rgb,
+            lang="eng",
+            config="--psm 6",
+            output_type=self._pytesseract.Output.DICT,
+        )
+        grouped: dict[tuple[int, int, int], dict[str, Any]] = {}
+        n = len(data.get("text", []))
+        for i in range(n):
+            txt = str(data["text"][i] or "").strip()
+            if not txt:
+                continue
+            try:
+                conf_raw = float(data["conf"][i])
+            except (TypeError, ValueError):
+                conf_raw = -1.0
+            if conf_raw < 0:
+                continue
+
+            key = (
+                int(data["block_num"][i]),
+                int(data["par_num"][i]),
+                int(data["line_num"][i]),
+            )
+            x1 = int(data["left"][i])
+            y1 = int(data["top"][i])
+            x2 = x1 + int(data["width"][i])
+            y2 = y1 + int(data["height"][i])
+            conf = max(0.0, min(1.0, conf_raw / 100.0))
+
+            entry = grouped.get(key)
+            if entry is None:
+                grouped[key] = {
+                    "words": [txt],
+                    "confs": [conf],
+                    "x1": x1,
+                    "y1": y1,
+                    "x2": x2,
+                    "y2": y2,
+                }
+            else:
+                entry["words"].append(txt)
+                entry["confs"].append(conf)
+                entry["x1"] = min(entry["x1"], x1)
+                entry["y1"] = min(entry["y1"], y1)
+                entry["x2"] = max(entry["x2"], x2)
+                entry["y2"] = max(entry["y2"], y2)
+
+        tokens: list[OcrToken] = []
+        for entry in grouped.values():
+            mean_c = sum(entry["confs"]) / len(entry["confs"])
+            tokens.append(
+                OcrToken(
+                    text=" ".join(entry["words"]),
+                    bbox=[entry["x1"], entry["y1"], entry["x2"], entry["y2"]],
+                    confidence=round(mean_c, 4),
+                )
+            )
+        return tokens
+
+
 def get_default_tier1_engine() -> OcrEngine | None:
     try:
         return PaddleOcrBackend()
+    except Exception:
+        pass
+    try:
+        return RapidOcrBackend()
+    except Exception:
+        pass
+    try:
+        return TesseractOcrBackend()
     except Exception:
         return None
 
@@ -97,6 +222,74 @@ def _mean_conf(tokens: list[OcrToken]) -> float:
     if not tokens:
         return 0.0
     return round(sum(t.confidence for t in tokens) / len(tokens), 4)
+
+
+def _augment_small_print_tokens(
+    img: np.ndarray,
+    tokens: list[OcrToken],
+    engine: OcrEngine,
+) -> list[OcrToken]:
+    """Recover dense small-print manufacturer lines directly above FSSAI/Lic/Care anchors."""
+    if not isinstance(engine, (RapidOcrBackend, PaddleOcrBackend, TesseractOcrBackend)):
+        return tokens
+    h, w = img.shape[:2]
+    if h < 400 or w < 400 or not tokens:
+        return tokens
+
+    # Skip extra pass if a manufacturer/company line is already cleanly decoded
+    joined = " ".join(t.text.lower() for t in tokens)
+    if any(k in joined for k in ("manufactured by", "mfd by", "marketed by", "pvt ltd", "pvt. ltd", "private limited")):
+        return tokens
+
+    anchor_toks = [
+        t for t in tokens
+        if any(k in t.text.lower() for k in ("lic.no", "lic:", "fssai", "fssat", "ssal", "customercare", "customer care", "netwt", "net wt"))
+    ]
+    if not anchor_toks:
+        return tokens
+
+    min_y = min(t.bbox[1] for t in anchor_toks)
+    y0 = max(0, min_y - int(h * 0.18))
+    y1 = min(h, min_y + int(h * 0.06))
+    if y1 - y0 < 30:
+        return tokens
+
+    band = img[y0:y1, :]
+    scale = 2.5
+    up = cv2.resize(
+        band,
+        (max(1, int(round(w * scale))), max(1, int(round((y1 - y0) * scale)))),
+        interpolation=cv2.INTER_CUBIC,
+    )
+    band_binary = apply_variant_a_sauvola(up)
+    extra = engine.recognize(band_binary)
+    if not extra:
+        return tokens
+
+    existing_norm = {"".join(ch for ch in t.text.lower() if ch.isalnum()) for t in tokens}
+    merged = list(tokens)
+    for et in extra:
+        if et.confidence < 0.50:
+            continue
+        norm_txt = "".join(ch for ch in et.text.lower() if ch.isalnum())
+        if len(norm_txt) < 4 or norm_txt in existing_norm:
+            continue
+        bx1, by1, bx2, by2 = et.bbox
+        merged.append(
+            OcrToken(
+                text=et.text,
+                bbox=[
+                    max(0, int(round(bx1 / scale))),
+                    max(0, y0 + int(round(by1 / scale))),
+                    min(w, int(round(bx2 / scale))),
+                    min(h, y0 + int(round(by2 / scale))),
+                ],
+                confidence=et.confidence,
+                surface_layer=et.surface_layer,
+            )
+        )
+        existing_norm.add(norm_txt)
+    return merged
 
 
 def run_cascade_ocr(
@@ -157,9 +350,10 @@ def run_cascade_ocr(
     tokens = engine1.recognize(img)
     mean_c = _mean_conf(tokens)
     if tokens and mean_c >= TIER1_CONF_PASS:
+        tokens = _augment_small_print_tokens(img, tokens, engine1)
         return FrameOcrOutput(
             tier="TIER1_FAST",
-            mean_confidence=mean_c,
+            mean_confidence=_mean_conf(tokens),
             status="PASS",
             tokens=tokens,
             frame_width=w,
@@ -176,8 +370,11 @@ def run_cascade_ocr(
     best_conf = mean_c
     best_tier = "TIER1_FAST"
 
+    low_conf_count = sum(1 for t in tokens if t.confidence < TIER1_CONF_PASS)
+    use_per_roi = bool(tokens) and low_conf_count <= 8
+
     for tier_name, fn in variants:
-        if tokens:
+        if use_per_roi:
             updated: list[OcrToken] = []
             for tok in tokens:
                 if tok.confidence >= TIER1_CONF_PASS:
@@ -214,9 +411,10 @@ def run_cascade_ocr(
             best_tier = tier_name
 
         if best_tokens and best_conf >= TIER1_CONF_PASS:
+            best_tokens = _augment_small_print_tokens(img, best_tokens, engine1)
             return FrameOcrOutput(
                 tier=best_tier,
-                mean_confidence=best_conf,
+                mean_confidence=_mean_conf(best_tokens),
                 status="PASS",
                 tokens=best_tokens,
                 frame_width=w,
@@ -252,9 +450,10 @@ def run_cascade_ocr(
             frame_height=h,
         )
 
+    best_tokens = _augment_small_print_tokens(img, best_tokens, engine1)
     return FrameOcrOutput(
         tier=best_tier,
-        mean_confidence=best_conf,
+        mean_confidence=_mean_conf(best_tokens),
         status="LOW_CONFIDENCE",
         tokens=best_tokens,
         frame_width=w,

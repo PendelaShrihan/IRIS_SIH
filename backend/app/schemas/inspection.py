@@ -27,6 +27,14 @@ class InspectionSummaryOut(BaseModel):
     decision_reason: str | None
     category_id: str | None
     pdp_area_cm2: float | None
+    source: str = "SCAN"
+    product_name: str | None = None
+    barcode: str | None = None
+    location: str | None = None
+    first_image_id: str | None = None
+    pass_count: int = 0
+    fail_count: int = 0
+    score_pct: int | None = None
     created_at: datetime
     updated_at: datetime
     image_count: int
@@ -34,6 +42,21 @@ class InspectionSummaryOut(BaseModel):
 
 class InspectionDetailOut(InspectionSummaryOut):
     images: list[ImageOut]
+
+
+class ManualInspectionRequest(BaseModel):
+    barcode: str | None = None
+    product_name: str | None = None
+    mrp: str | None = None
+    net_quantity: str | None = None
+    manufacture_date: str | None = None
+    expiry_date: str | None = None
+    manufacturer: str | None = None
+    consumer_care: str | None = None
+    country_of_origin: str | None = None
+    category_id: str | None = None
+    pdp_area_cm2: float | None = None
+    location: str | None = None
 
 
 class OcrTokenIn(BaseModel):
@@ -51,7 +74,7 @@ class ExtractedFieldOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: str
-    image_id: str
+    image_id: str | None
     field_name: str
     raw_value: str
     canonical_value: str | None
@@ -120,6 +143,16 @@ class InspectionResultsOut(BaseModel):
     category_confidence: float | None
     category_method: str | None
     locked_rule_version_id: str | None
+    source: str = "SCAN"
+    product_name: str | None = None
+    barcode: str | None = None
+    location: str | None = None
+    pdp_area_cm2: float | None = None
+    created_at: datetime | None = None
+    first_image_id: str | None = None
+    pass_count: int = 0
+    fail_count: int = 0
+    score_pct: int | None = None
     state_vector: dict[str, Any] | None
     evidences: list[EvidenceOut]
     findings: list[FindingOut]

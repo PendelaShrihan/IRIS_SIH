@@ -41,6 +41,9 @@ class SyncASMIClient:
     def post(self, url: str, **kwargs) -> httpx.Response:
         return self.request("POST", url, **kwargs)
 
+    def patch(self, url: str, **kwargs) -> httpx.Response:
+        return self.request("PATCH", url, **kwargs)
+
 
 @pytest.fixture(scope="session", autouse=True)
 def setup_test_env():

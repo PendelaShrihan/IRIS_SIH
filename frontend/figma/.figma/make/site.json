@@ -1,0 +1,11 @@
+{
+  "title": "LegalMetrology",
+  "description": "Enables inspectors and consumers to scan packaged goods and instantly verify legal metrology compliance with clear, detailed reports on the go.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}

@@ -23,6 +23,8 @@ class Settings(BaseSettings):
     MAX_IMAGE_SIZE_BYTES: int = 15 * 1024 * 1024
     MIN_PASSING_FRAMES: int = 6
 
+    CORS_ORIGINS: str = "http://localhost:3000,http://localhost:5173,http://127.0.0.1:3000,http://127.0.0.1:5173"
+
     JWT_SECRET_KEY: str = "dev-super-secret-change-in-prod"
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 120

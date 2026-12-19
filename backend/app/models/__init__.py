@@ -48,6 +48,7 @@ class User(Base):
     full_name: Mapped[str] = mapped_column(String(255), nullable=False)
     hashed_password: Mapped[str] = mapped_column(String(255), nullable=False)
     role_id: Mapped[int] = mapped_column(ForeignKey("roles.id"), nullable=False)
+    zone: Mapped[str | None] = mapped_column(String(128), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
 
@@ -149,6 +150,10 @@ class Inspection(Base):
     category_method: Mapped[str | None] = mapped_column(String(32), nullable=True)
     locked_rule_version_id: Mapped[str | None] = mapped_column(ForeignKey("rule_versions.id"), nullable=True)
     pdp_area_cm2: Mapped[float | None] = mapped_column(Float, nullable=True)
+    source: Mapped[str] = mapped_column(String(32), default="SCAN", nullable=False)
+    product_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    barcode: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    location: Mapped[str | None] = mapped_column(String(255), nullable=True)
     retry_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     state_vector: Mapped[dict[str, Any] | None] = mapped_column(JSONType, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
@@ -203,7 +208,7 @@ class ExtractedField(Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
     inspection_id: Mapped[str] = mapped_column(ForeignKey("inspections.id"), nullable=False, index=True)
-    image_id: Mapped[str] = mapped_column(ForeignKey("images.id"), nullable=False, index=True)
+    image_id: Mapped[str | None] = mapped_column(ForeignKey("images.id"), nullable=True, index=True)
     field_name: Mapped[str] = mapped_column(String(64), nullable=False)
     raw_value: Mapped[str] = mapped_column(Text, nullable=False)
     canonical_value: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -294,4 +299,19 @@ class AuditLog(Base):
     resource_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     details: Mapped[dict[str, Any] | None] = mapped_column(JSONType, nullable=True)
     ip_address: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+class ConsumerComplaint(Base):
+    __tablename__ = "consumer_complaints"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
+    barcode: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    product_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    field_name: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    issue_summary: Mapped[str] = mapped_column(Text, nullable=False)
+    location: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    reporter_contact: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    status: Mapped[str] = mapped_column(String(32), default="OPEN", nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)

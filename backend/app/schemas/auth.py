@@ -25,7 +25,9 @@ class UserOut(BaseModel):
     email: str
     full_name: str
     role: str
+    zone: str | None = None
     is_active: bool
+    scan_count: int = 0
     created_at: datetime
 
 
@@ -34,3 +36,21 @@ class UserCreate(BaseModel):
     full_name: str
     password: str
     role_name: str = "OFFICER"
+    zone: str | None = None
+
+
+class UserUpdate(BaseModel):
+    full_name: str | None = None
+    zone: str | None = None
+    role_name: str | None = None
+    is_active: bool | None = None
+
+
+class ProfileUpdate(BaseModel):
+    full_name: str | None = None
+    zone: str | None = None
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str
+    new_password: str = Field(min_length=6)

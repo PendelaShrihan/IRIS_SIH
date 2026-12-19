@@ -35,6 +35,21 @@ def get_current_user(
     return user
 
 
+def get_optional_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    db: Session = Depends(get_db),
+) -> User | None:
+    if credentials is None:
+        return None
+    payload = decode_access_token(credentials.credentials)
+    if not payload or "sub" not in payload:
+        return None
+    user = db.query(User).filter(User.id == payload["sub"]).first()
+    if not user or not user.is_active:
+        return None
+    return user
+
+
 def require_role(*allowed_roles: str):
     def _checker(user: User = Depends(get_current_user)) -> User:
         if user.role.name not in allowed_roles:

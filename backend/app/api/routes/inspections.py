@@ -17,6 +17,7 @@ from app.models import (
     ProductCategory,
     Report,
     Review,
+    RuleVersion,
     User,
 )
 from app.schemas.inspection import (
@@ -30,6 +31,7 @@ from app.schemas.inspection import (
     InspectionFieldsOut,
     InspectionResultsOut,
     InspectionSummaryOut,
+    ManualInspectionRequest,
     OcrResultOut,
     OcrRunRequest,
     ReportOut,
@@ -62,7 +64,26 @@ def _to_image_out(img: Image) -> ImageOut:
     )
 
 
+def _summary_metrics(insp: Inspection) -> dict[str, object]:
+    sorted_imgs = sorted(insp.images, key=lambda x: x.frame_index)
+    first_image_id = sorted_imgs[0].id if sorted_imgs else None
+    pass_count = sum(1 for f in insp.findings if f.status == "PASS")
+    fail_count = sum(1 for f in insp.findings if f.status == "FAIL")
+    total_f = len(insp.findings)
+    score_pct = round((pass_count / total_f) * 100) if total_f > 0 else None
+    ev_map = {e.field_name: e.resolved_value for e in insp.evidences if e.resolved_value}
+    return {
+        "first_image_id": first_image_id,
+        "pass_count": pass_count,
+        "fail_count": fail_count,
+        "score_pct": score_pct,
+        "product_name": insp.product_name or ev_map.get("generic_name"),
+        "barcode": insp.barcode or ev_map.get("barcode"),
+    }
+
+
 def _to_detail_out(insp: Inspection) -> InspectionDetailOut:
+    m = _summary_metrics(insp)
     return InspectionDetailOut(
         id=insp.id,
         officer_id=insp.officer_id,
@@ -70,6 +91,14 @@ def _to_detail_out(insp: Inspection) -> InspectionDetailOut:
         decision_reason=insp.decision_reason,
         category_id=insp.category_id,
         pdp_area_cm2=insp.pdp_area_cm2,
+        source=insp.source,
+        product_name=m["product_name"],  # type: ignore[arg-type]
+        barcode=m["barcode"],  # type: ignore[arg-type]
+        location=insp.location,
+        first_image_id=m["first_image_id"],  # type: ignore[arg-type]
+        pass_count=m["pass_count"],  # type: ignore[arg-type]
+        fail_count=m["fail_count"],  # type: ignore[arg-type]
+        score_pct=m["score_pct"],  # type: ignore[arg-type]
         created_at=insp.created_at,
         updated_at=insp.updated_at,
         image_count=len(insp.images),
@@ -78,10 +107,20 @@ def _to_detail_out(insp: Inspection) -> InspectionDetailOut:
 
 
 def _check_ownership(insp: Inspection, user: User) -> None:
-    if user.role.name != "ADMIN" and insp.officer_id != user.id:
+    if user.role.name in ("ADMIN", "AUDITOR"):
+        return
+    if insp.officer_id != user.id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You do not have access to this inspection.",
+        )
+
+
+def _require_inspector(user: User) -> None:
+    if user.role.name not in ("ADMIN", "OFFICER", "AUDITOR"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"Role '{user.role.name}' is not authorized to perform inspections.",
         )
 
 
@@ -92,9 +131,13 @@ async def create_inspection(
     idempotency_key: Annotated[str | None, Form()] = None,
     pdp_area_cm2: Annotated[float | None, Form()] = None,
     enforce_batch_min: Annotated[bool, Form()] = True,
+    product_name: Annotated[str | None, Form()] = None,
+    barcode: Annotated[str | None, Form()] = None,
+    location: Annotated[str | None, Form()] = None,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    _require_inspector(current_user)
     if not files:
         raise HTTPException(status_code=400, detail="At least one image must be uploaded.")
     if len(files) > settings.MAX_UPLOAD_IMAGES:
@@ -133,6 +176,10 @@ async def create_inspection(
         idempotency_key=idempotency_key,
         status="PROCESSING",
         pdp_area_cm2=pdp_area_cm2,
+        source="SCAN",
+        product_name=product_name,
+        barcode=barcode,
+        location=location,
     )
     db.add(inspection)
     db.flush()
@@ -206,29 +253,185 @@ async def create_inspection(
     return _to_detail_out(inspection)
 
 
-@router.get("", response_model=list[InspectionSummaryOut])
-def list_inspections(
+@router.post("/manual", response_model=InspectionResultsOut, status_code=status.HTTP_201_CREATED)
+def create_manual_inspection(
+    payload: ManualInspectionRequest,
+    request: Request,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    query = db.query(Inspection)
-    if current_user.role.name != "ADMIN":
-        query = query.filter(Inspection.officer_id == current_user.id)
-    rows = query.order_by(Inspection.created_at.desc()).all()
-    return [
-        InspectionSummaryOut(
-            id=r.id,
-            officer_id=r.officer_id,
-            status=r.status,
-            decision_reason=r.decision_reason,
-            category_id=r.category_id,
-            pdp_area_cm2=r.pdp_area_cm2,
-            created_at=r.created_at,
-            updated_at=r.updated_at,
-            image_count=len(r.images),
-        )
-        for r in rows
+    _require_inspector(current_user)
+    declared = [
+        payload.barcode,
+        payload.product_name,
+        payload.mrp,
+        payload.net_quantity,
+        payload.manufacture_date,
+        payload.expiry_date,
+        payload.manufacturer,
+        payload.consumer_care,
+        payload.country_of_origin,
     ]
+    if sum(1 for v in declared if v and v.strip()) < 2:
+        raise HTTPException(status_code=400, detail="At least two label fields must be provided for manual entry.")
+
+    if payload.category_id:
+        cat = db.query(ProductCategory).filter(ProductCategory.id == payload.category_id).first()
+        if not cat:
+            raise HTTPException(status_code=400, detail=f"Unknown product category '{payload.category_id}'.")
+
+    inspection = Inspection(
+        officer_id=current_user.id,
+        status="OCR_COMPLETED",
+        pdp_area_cm2=payload.pdp_area_cm2,
+        source="MANUAL",
+        product_name=payload.product_name.strip() if payload.product_name else None,
+        barcode=payload.barcode.strip() if payload.barcode else None,
+        location=payload.location.strip() if payload.location else None,
+        category_id=payload.category_id,
+    )
+    db.add(inspection)
+    db.flush()
+
+    synthetic_lines: list[str] = []
+    if payload.product_name and payload.product_name.strip():
+        synthetic_lines.append(f"Generic Name: {payload.product_name.strip()}")
+    if payload.mrp and payload.mrp.strip():
+        synthetic_lines.append(f"MRP Rs. {payload.mrp.strip()}")
+    if payload.net_quantity and payload.net_quantity.strip():
+        synthetic_lines.append(f"NET QTY: {payload.net_quantity.strip()}")
+    if payload.manufacture_date and payload.manufacture_date.strip():
+        synthetic_lines.append(f"MFG DATE: {payload.manufacture_date.strip()}")
+    if payload.expiry_date and payload.expiry_date.strip():
+        synthetic_lines.append(f"EXP DATE: {payload.expiry_date.strip()}")
+    if payload.manufacturer and payload.manufacturer.strip():
+        synthetic_lines.append(f"Mfd by: {payload.manufacturer.strip()}")
+    if payload.consumer_care and payload.consumer_care.strip():
+        synthetic_lines.append(f"Consumer Care: {payload.consumer_care.strip()}")
+
+    tokens = [
+        OcrToken(text=line, bbox=[50, 50 + idx * 50, 450, 90 + idx * 50], confidence=1.0)
+        for idx, line in enumerate(synthetic_lines)
+    ]
+    extracted = extract_fields_from_tokens(tokens, 1200, 900) if tokens else []
+
+    for cand in extracted:
+        db.add(
+            ExtractedField(
+                inspection_id=inspection.id,
+                image_id=None,
+                field_name=cand.field_name,
+                raw_value=cand.raw_value,
+                canonical_value=cand.canonical_value,
+                unit=cand.unit,
+                si_base_value=cand.si_base_value,
+                si_base_unit=cand.si_base_unit,
+                confidence=cand.confidence,
+                bbox_norm=cand.bbox_norm,
+                surface_layer=cand.surface_layer,
+                status=cand.violation_flag or cand.status,
+            )
+        )
+
+    if payload.barcode and payload.barcode.strip():
+        bc = payload.barcode.strip()
+        if not any(c.field_name == "barcode" for c in extracted):
+            db.add(
+                ExtractedField(
+                    inspection_id=inspection.id,
+                    image_id=None,
+                    field_name="barcode",
+                    raw_value=bc,
+                    canonical_value=bc,
+                    confidence=1.0,
+                    surface_layer="PRIMARY",
+                    status="EXTRACTED",
+                )
+            )
+
+    if payload.country_of_origin and payload.country_of_origin.strip():
+        coo = payload.country_of_origin.strip()
+        db.add(
+            ExtractedField(
+                inspection_id=inspection.id,
+                image_id=None,
+                field_name="country_of_origin",
+                raw_value=coo,
+                canonical_value=coo,
+                confidence=1.0,
+                surface_layer="PRIMARY",
+                status="EXTRACTED",
+            )
+        )
+
+    record_audit(
+        db,
+        actor_id=current_user.id,
+        action="INSPECTION_CREATED",
+        resource_type="INSPECTION",
+        resource_id=inspection.id,
+        details={"source": "MANUAL", "barcode": inspection.barcode, "product_name": inspection.product_name},
+        request=request,
+    )
+    db.flush()
+
+    updated = run_evaluation_pipeline(
+        db,
+        inspection.id,
+        actor_id=current_user.id,
+        override_category_id=payload.category_id,
+    )
+    return _to_results_out(updated)
+
+
+@router.get("", response_model=list[InspectionSummaryOut])
+def list_inspections(
+    status_filter: str | None = None,
+    status: str | None = None,
+    search: str | None = None,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    _require_inspector(current_user)
+    query = db.query(Inspection)
+    if current_user.role.name not in ("ADMIN", "AUDITOR"):
+        query = query.filter(Inspection.officer_id == current_user.id)
+
+    effective_status = (status or status_filter or "").strip().upper()
+    if effective_status:
+        query = query.filter(Inspection.status == effective_status)
+
+    rows = query.order_by(Inspection.created_at.desc()).all()
+    q_lower = (search or "").strip().lower()
+    results: list[InspectionSummaryOut] = []
+    for r in rows:
+        m = _summary_metrics(r)
+        pname = str(m["product_name"] or "")
+        bc = str(m["barcode"] or "")
+        if q_lower and q_lower not in pname.lower() and q_lower not in bc.lower() and q_lower not in r.id.lower():
+            continue
+        results.append(
+            InspectionSummaryOut(
+                id=r.id,
+                officer_id=r.officer_id,
+                status=r.status,
+                decision_reason=r.decision_reason,
+                category_id=r.category_id,
+                pdp_area_cm2=r.pdp_area_cm2,
+                source=r.source,
+                product_name=m["product_name"],  # type: ignore[arg-type]
+                barcode=m["barcode"],  # type: ignore[arg-type]
+                location=r.location,
+                first_image_id=m["first_image_id"],  # type: ignore[arg-type]
+                pass_count=m["pass_count"],  # type: ignore[arg-type]
+                fail_count=m["fail_count"],  # type: ignore[arg-type]
+                score_pct=m["score_pct"],  # type: ignore[arg-type]
+                created_at=r.created_at,
+                updated_at=r.updated_at,
+                image_count=len(r.images),
+            )
+        )
+    return results
 
 
 @router.get("/{inspection_id}", response_model=InspectionDetailOut)
@@ -299,9 +502,9 @@ def run_inspection_ocr(
     any_ocr_success = False
 
     for img in passing_images:
-        key = img.preprocessed_key or img.object_key
-        img_bytes = storage.get_bytes(key)
         raw_toks = tokens_map.get(img.frame_index)
+        key = (img.preprocessed_key or img.object_key) if raw_toks is not None else img.object_key
+        img_bytes = storage.get_bytes(key)
         prebuilt = (
             [
                 OcrToken(
@@ -401,6 +604,7 @@ def get_inspection_fields(
 
 
 def _to_results_out(insp: Inspection) -> InspectionResultsOut:
+    m = _summary_metrics(insp)
     return InspectionResultsOut(
         inspection_id=insp.id,
         status=insp.status,
@@ -409,6 +613,16 @@ def _to_results_out(insp: Inspection) -> InspectionResultsOut:
         category_confidence=insp.category_confidence,
         category_method=insp.category_method,
         locked_rule_version_id=insp.locked_rule_version_id,
+        source=insp.source,
+        product_name=m["product_name"],  # type: ignore[arg-type]
+        barcode=m["barcode"],  # type: ignore[arg-type]
+        location=insp.location,
+        pdp_area_cm2=insp.pdp_area_cm2,
+        created_at=insp.created_at,
+        first_image_id=m["first_image_id"],  # type: ignore[arg-type]
+        pass_count=m["pass_count"],  # type: ignore[arg-type]
+        fail_count=m["fail_count"],  # type: ignore[arg-type]
+        score_pct=m["score_pct"],  # type: ignore[arg-type]
         state_vector=insp.state_vector,
         evidences=[EvidenceOut.model_validate(e) for e in insp.evidences],
         findings=[FindingOut.model_validate(f) for f in insp.findings],
@@ -464,6 +678,40 @@ def list_categories(
     db: Session = Depends(get_db),
 ):
     return [CategoryOut.model_validate(c) for c in db.query(ProductCategory).order_by(ProductCategory.name).all()]
+
+
+@router.get("/meta/rules")
+def list_active_rules_for_officers(
+    _: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    rows = (
+        db.query(RuleVersion)
+        .filter(RuleVersion.is_active.is_(True))
+        .order_by(RuleVersion.effective_from.desc())
+        .all()
+    )
+    return [
+        {
+            "id": rv.id,
+            "rule_set_code": rv.rule_set.code,
+            "rule_set_name": rv.rule_set.name,
+            "version": rv.version,
+            "effective_from": rv.effective_from,
+            "effective_to": rv.effective_to,
+            "rules": [
+                {
+                    "rule_code": r.rule_code,
+                    "field_name": r.field_name,
+                    "primitive": r.primitive,
+                    "severity": r.severity,
+                    "description": r.description,
+                }
+                for r in rv.rules
+            ],
+        }
+        for rv in rows
+    ]
 
 
 @router.post("/{inspection_id}/review", response_model=ReviewOut, status_code=status.HTTP_201_CREATED)

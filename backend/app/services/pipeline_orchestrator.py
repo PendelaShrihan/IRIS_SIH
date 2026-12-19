@@ -37,6 +37,8 @@ def run_evaluation_pipeline(
             for tok in row.tokens or []:
                 if isinstance(tok, dict) and tok.get("text"):
                     all_texts.append(str(tok["text"]))
+        if not all_texts:
+            all_texts = [ef.raw_value for ef in insp.extracted_fields if ef.raw_value]
 
         field_inputs = [
             FieldInput(
