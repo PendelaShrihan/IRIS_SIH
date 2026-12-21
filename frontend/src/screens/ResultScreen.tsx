@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   api,
   type CategoryOut,
@@ -34,6 +34,11 @@ export default function ResultScreen({ token, user, inspectionId, onBack }: Prop
   const [notes, setNotes] = useState("");
   const [selectedCat, setSelectedCat] = useState("");
   const [activeReport, setActiveReport] = useState<ReportOut | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [editingFields, setEditingFields] = useState(false);
+  const [fieldDraft, setFieldDraft] = useState<Record<string, string>>({});
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const editorRef = useRef<HTMLDivElement | null>(null);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -50,6 +55,20 @@ export default function ResultScreen({ token, user, inspectionId, onBack }: Prop
       setCategories(cats);
       setReports(reps);
       if (r.category_id) setSelectedCat(r.category_id);
+
+      const evMap: Record<string, string> = {};
+      r.evidences.forEach((ev) => {
+        if (ev.resolved_value) {
+          evMap[ev.field_name] = ev.unit && ev.unit !== "ISO_DATE" && ev.unit !== "INR" ? `${ev.resolved_value} ${ev.unit}` : ev.resolved_value;
+        }
+      });
+      if (!evMap.generic_name && (r.product_name || d.product_name)) {
+        evMap.generic_name = (r.product_name || d.product_name || "").trim();
+      }
+      if (!evMap.barcode && (r.barcode || d.barcode)) {
+        evMap.barcode = (r.barcode || d.barcode || "").trim();
+      }
+      setFieldDraft(evMap);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load inspection.");
     } finally {
@@ -85,13 +104,20 @@ export default function ResultScreen({ token, user, inspectionId, onBack }: Prop
     };
   }, [token, inspectionId, detail?.first_image_id]);
 
+  function notifyAndScrollTop(msg: string) {
+    setNotice(msg);
+    scrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
   async function handleRunPipeline() {
     setBusy(true);
     setError(null);
+    setNotice(null);
     try {
       await api.runOcr(token, inspectionId);
       await api.evaluateInspection(token, inspectionId, { async_mode: false });
       await loadAll();
+      notifyAndScrollTop("OCR & LMPC rule evaluation refreshed.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "OCR/Evaluation failed.");
     } finally {
@@ -106,16 +132,51 @@ export default function ResultScreen({ token, user, inspectionId, onBack }: Prop
     }
     setBusy(true);
     setError(null);
+    setNotice(null);
     try {
-      await api.submitReview(token, inspectionId, {
+      const rev = await api.submitReview(token, inspectionId, {
         action,
         notes: notes.trim() || undefined,
         selected_category_id: action === "SELECT_CATEGORY" ? selectedCat : undefined,
       });
       setNotes("");
       await loadAll();
+      const label = action.replace(/_/g, " ").toLowerCase();
+      notifyAndScrollTop(
+        rev.new_status === "REVIEW_REQUIRED"
+          ? `Applied ${label}. Still REVIEW REQUIRED — complete missing fields below to run all 11 LMPC rules.`
+          : `Updated: ${rev.new_status.replace(/_/g, " ")}.`
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Review submission failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleSaveFields(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const updated = await api.patchFields(token, inspectionId, {
+        generic_name: fieldDraft.generic_name?.trim() || undefined,
+        product_name: fieldDraft.generic_name?.trim() || undefined,
+        mrp: fieldDraft.mrp?.trim() || undefined,
+        net_quantity: fieldDraft.net_quantity?.trim() || undefined,
+        manufacture_date: fieldDraft.manufacture_date?.trim() || undefined,
+        expiry_date: fieldDraft.expiry_date?.trim() || undefined,
+        manufacturer: fieldDraft.manufacturer?.trim() || undefined,
+        consumer_care: fieldDraft.consumer_care?.trim() || undefined,
+        barcode: fieldDraft.barcode?.trim() || undefined,
+        category_id: selectedCat || undefined,
+      });
+      setEditingFields(false);
+      await loadAll();
+      notifyAndScrollTop(`Fields saved & evaluated: ${updated.status.replace(/_/g, " ")} (${updated.pass_count}/${updated.findings.length} passed).`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to save fields.");
     } finally {
       setBusy(false);
     }
@@ -145,6 +206,25 @@ export default function ResultScreen({ token, user, inspectionId, onBack }: Prop
   const status = results?.status || detail?.status || "PROCESSING";
   const isViolation = status === "NON_COMPLIANT";
   const isCompliant = status === "COMPLIANT";
+
+  const missingFields = [
+    { key: "mrp", label: "MRP" },
+    { key: "net_quantity", label: "Net Quantity" },
+    { key: "manufacturer", label: "Manufacturer" },
+    { key: "manufacture_date", label: "Mfg Date" },
+    { key: "consumer_care", label: "Customer Care" },
+    { key: "generic_name", label: "Product / Generic Name" },
+  ].filter((req) => {
+    const ev = evidences.find((e) => e.field_name === req.key);
+    return !ev || ev.resolution_status === "MISSING" || ev.resolution_status === "UNRESOLVED_AMBIGUITY" || !ev.resolved_value;
+  });
+
+  function openFieldEditor() {
+    setEditingFields(true);
+    setTimeout(() => {
+      editorRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 60);
+  }
 
   const heroGradient = isViolation
     ? "linear-gradient(135deg, #b91c1c 0%, #dc2626 100%)"
@@ -188,7 +268,7 @@ export default function ResultScreen({ token, user, inspectionId, onBack }: Prop
       </div>
 
       {/* Body */}
-      <div className="flex-1 overflow-y-auto px-5 py-4 flex flex-col gap-4">
+      <div ref={scrollRef} className="flex-1 overflow-y-auto px-5 py-4 flex flex-col gap-4">
         {loading ? (
           <div className="flex flex-col gap-4">
             <div className="rounded-2xl p-5 h-44 iris-skeleton" />
@@ -209,6 +289,15 @@ export default function ResultScreen({ token, user, inspectionId, onBack }: Prop
                 style={{ background: "#fef2f2", color: "#dc2626", border: "1px solid #fecaca" }}
               >
                 {error}
+              </div>
+            )}
+
+            {notice && (
+              <div
+                className="rounded-xl px-3.5 py-2.5 text-xs font-semibold anim-pop"
+                style={{ background: "#f0f9fb", color: "#0f5f6e", border: "1px solid #bae6fd" }}
+              >
+                {notice}
               </div>
             )}
 
@@ -249,6 +338,39 @@ export default function ResultScreen({ token, user, inspectionId, onBack }: Prop
                 </div>
               </div>
             </div>
+
+            {status === "REVIEW_REQUIRED" && missingFields.length > 0 && (
+              <div
+                className="rounded-2xl p-4 flex flex-col gap-2.5 anim-fade-up"
+                style={{ background: "#fffbeb", border: "1.5px solid #fcd34d" }}
+              >
+                <p className="text-xs font-bold uppercase tracking-[0.06em]" style={{ color: "#b45309" }}>
+                  Missing Declarations ({missingFields.length}) Blocking Rules
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {missingFields.map((mf) => (
+                    <span
+                      key={mf.key}
+                      className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold"
+                      style={{ background: "#fef3c7", color: "#92400e", border: "1px solid #f59e0b" }}
+                    >
+                      Missing: {mf.label}
+                    </span>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={openFieldEditor}
+                  className="w-full py-2.5 rounded-xl text-xs font-bold text-white cursor-pointer iris-press font-display"
+                  style={{
+                    background: "linear-gradient(135deg,#b45309,#d97706)",
+                    boxShadow: "0 6px 14px -6px rgba(180,83,9,0.5)",
+                  }}
+                >
+                  Fill Missing Fields &amp; Evaluate (11 Rules)
+                </button>
+              </div>
+            )}
 
             {/* Product overview card */}
             <div className="rounded-2xl p-4 flex items-center gap-3.5 iris-card anim-fade-up" style={{ animationDelay: "40ms" }}>
@@ -368,12 +490,67 @@ export default function ResultScreen({ token, user, inspectionId, onBack }: Prop
               </div>
             )}
 
-            {/* Fused Evidence */}
-            {evidences.length > 0 && (
-              <div className="anim-fade-up" style={{ animationDelay: "160ms" }}>
-                <h3 className="text-xs font-bold uppercase tracking-[0.08em] mb-2 px-1" style={{ color: "#64748b" }}>
+            {/* Fused Evidence + Inline Field Editor */}
+            <div ref={editorRef} className="anim-fade-up" style={{ animationDelay: "160ms" }}>
+              <div className="flex items-center justify-between mb-2 px-1">
+                <h3 className="text-xs font-bold uppercase tracking-[0.08em]" style={{ color: "#64748b" }}>
                   Fused Evidence Fields ({evidences.length})
                 </h3>
+                <button
+                  type="button"
+                  onClick={() => setEditingFields((v) => !v)}
+                  className="px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer iris-press"
+                  style={{
+                    background: editingFields ? "#0f5f6e" : "rgba(15,95,110,0.1)",
+                    color: editingFields ? "#fff" : "#0f5f6e",
+                  }}
+                >
+                  {editingFields ? "Close Editor" : "Edit / Fill Fields"}
+                </button>
+              </div>
+
+              {editingFields ? (
+                <form onSubmit={handleSaveFields} className="rounded-2xl p-4 iris-card flex flex-col gap-3 anim-pop">
+                  <p className="text-xs leading-relaxed" style={{ color: "#64748b" }}>
+                    Fill missing declarations or fix misread OCR text, then re-evaluate all 11 LMPC rules:
+                  </p>
+                  {[
+                    { key: "generic_name", label: "Product / Generic Name", placeholder: "e.g. Creamy Peanut Butter" },
+                    { key: "mrp", label: "MRP (₹)", placeholder: "e.g. 110.00" },
+                    { key: "net_quantity", label: "Net Quantity", placeholder: "e.g. 300 g or 500 ml" },
+                    { key: "manufacture_date", label: "Mfg / Packed Date", placeholder: "e.g. 19/SEP/26 or 09/2026" },
+                    { key: "expiry_date", label: "Expiry / Best Before", placeholder: "e.g. 19/SEP/27 or 09/2027" },
+                    { key: "manufacturer", label: "Manufacturer / Marketer", placeholder: "Name & address with PIN" },
+                    { key: "consumer_care", label: "Customer Care", placeholder: "Helpline or email" },
+                    { key: "barcode", label: "Barcode / EAN", placeholder: "e.g. 89012621010504" },
+                  ].map((f) => (
+                    <div key={f.key} className="flex flex-col gap-1">
+                      <label className="text-[10.5px] font-bold uppercase tracking-wider" style={{ color: "#64748b" }}>
+                        {f.label}
+                      </label>
+                      <input
+                        type="text"
+                        placeholder={f.placeholder}
+                        value={fieldDraft[f.key] || ""}
+                        onChange={(e) => setFieldDraft((prev) => ({ ...prev, [f.key]: e.target.value }))}
+                        className="w-full px-3 py-2 rounded-xl text-xs outline-none iris-input-shell"
+                        style={{ background: "#f4f7f9", border: "1.5px solid #e2e8f0", color: "#0a3d47" }}
+                      />
+                    </div>
+                  ))}
+                  <button
+                    type="submit"
+                    disabled={busy}
+                    className="w-full py-2.5 rounded-xl font-bold text-xs text-white cursor-pointer iris-press font-display mt-1"
+                    style={{
+                      background: "linear-gradient(135deg,#0f5f6e,#1a7f92)",
+                      boxShadow: "0 8px 18px -6px rgba(15,95,110,0.45)",
+                    }}
+                  >
+                    {busy ? "Evaluating…" : "Save Fields & Re-Evaluate Rules"}
+                  </button>
+                </form>
+              ) : evidences.length > 0 ? (
                 <div className="rounded-2xl overflow-hidden iris-card">
                   {evidences.map((ev, i) => (
                     <div
@@ -411,8 +588,12 @@ export default function ResultScreen({ token, user, inspectionId, onBack }: Prop
                     </div>
                   ))}
                 </div>
-              </div>
-            )}
+              ) : (
+                <div className="rounded-2xl p-4 iris-card text-xs" style={{ color: "#64748b" }}>
+                  No fields extracted yet. Tap <strong>Edit / Fill Fields</strong> above to enter declarations manually.
+                </div>
+              )}
+            </div>
 
             {/* Re-run OCR & Evaluate */}
             {detail && detail.images.some((i) => i.quality_status === "PASS") && (
@@ -432,9 +613,19 @@ export default function ResultScreen({ token, user, inspectionId, onBack }: Prop
 
             {/* Officer Review & Category Assignment */}
             <div className="rounded-2xl p-4 flex flex-col gap-3 iris-card anim-fade-up" style={{ animationDelay: "190ms" }}>
-              <h4 className="text-[11px] font-bold uppercase tracking-[0.08em]" style={{ color: "#64748b" }}>
-                Officer Review & Override
-              </h4>
+              <div className="flex items-center justify-between">
+                <h4 className="text-[11px] font-bold uppercase tracking-[0.08em]" style={{ color: "#64748b" }}>
+                  Officer Review &amp; Override
+                </h4>
+                <button
+                  type="button"
+                  onClick={openFieldEditor}
+                  className="text-[11px] font-bold px-2 py-0.5 rounded-lg cursor-pointer iris-press"
+                  style={{ background: "rgba(15,95,110,0.09)", color: "#0f5f6e" }}
+                >
+                  Edit / Fill Fields
+                </button>
+              </div>
               <textarea
                 placeholder="Add field observations or review notes…"
                 value={notes}

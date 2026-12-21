@@ -34,11 +34,17 @@ from app.schemas.inspection import (
     ManualInspectionRequest,
     OcrResultOut,
     OcrRunRequest,
+    PatchFieldsRequest,
     ReportOut,
     ReviewOut,
     ReviewRequest,
 )
-from app.services.field_extractor import extract_fields_from_tokens
+from app.services.field_extractor import (
+    extract_fields_from_tokens,
+    normalize_date,
+    normalize_mrp,
+    normalize_net_quantity,
+)
 from app.services.image_preprocess import preprocess_image
 from app.services.image_quality import assess_image_quality
 from app.services.ocr_pipeline import OcrToken, run_cascade_ocr
@@ -601,6 +607,166 @@ def get_inspection_fields(
         ocr_results=[OcrResultOut.model_validate(r) for r in insp.ocr_results],
         extracted_fields=[ExtractedFieldOut.model_validate(f) for f in insp.extracted_fields],
     )
+
+
+def _replace_extracted_field(
+    db: Session,
+    *,
+    inspection_id: str,
+    field_name: str,
+    raw_value: str,
+    canonical_value: str | None,
+    unit: str | None = None,
+    si_base_value: float | None = None,
+    si_base_unit: str | None = None,
+    field_status: str = "VALID",
+) -> None:
+    db.query(ExtractedField).filter(
+        ExtractedField.inspection_id == inspection_id,
+        ExtractedField.field_name == field_name,
+    ).delete()
+    db.add(
+        ExtractedField(
+            inspection_id=inspection_id,
+            image_id=None,
+            field_name=field_name,
+            raw_value=raw_value,
+            canonical_value=canonical_value,
+            unit=unit,
+            si_base_value=si_base_value,
+            si_base_unit=si_base_unit,
+            confidence=1.0,
+            bbox_norm=None,
+            surface_layer="PRIMARY",
+            status=field_status,
+        )
+    )
+
+
+@router.patch("/{inspection_id}/fields", response_model=InspectionResultsOut)
+def patch_inspection_fields(
+    inspection_id: str,
+    payload: PatchFieldsRequest,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Allow an inspecting officer to supply/correct extracted declarations and immediately re-evaluate LMPC rules."""
+    _require_inspector(current_user)
+    insp = db.query(Inspection).filter(Inspection.id == inspection_id).first()
+    if not insp:
+        raise HTTPException(status_code=404, detail="Inspection not found.")
+    _check_ownership(insp, current_user)
+
+    if payload.category_id:
+        cat = db.query(ProductCategory).filter(ProductCategory.id == payload.category_id).first()
+        if not cat:
+            raise HTTPException(status_code=400, detail=f"Unknown product category '{payload.category_id}'.")
+        insp.category_id = cat.id
+        insp.category_method = "officer_override"
+        insp.category_confidence = 1.0
+
+    if payload.pdp_area_cm2 is not None:
+        insp.pdp_area_cm2 = payload.pdp_area_cm2
+
+    updated_keys: list[str] = []
+
+    if payload.product_name and payload.product_name.strip():
+        pname = payload.product_name.strip()
+        insp.product_name = pname
+        updated_keys.append("product_name")
+        if not (payload.generic_name and payload.generic_name.strip()):
+            _replace_extracted_field(db, inspection_id=insp.id, field_name="generic_name", raw_value=pname, canonical_value=pname)
+            updated_keys.append("generic_name")
+
+    if payload.generic_name and payload.generic_name.strip():
+        gname = payload.generic_name.strip()
+        if not insp.product_name:
+            insp.product_name = gname
+        _replace_extracted_field(db, inspection_id=insp.id, field_name="generic_name", raw_value=gname, canonical_value=gname)
+        updated_keys.append("generic_name")
+
+    if payload.barcode and payload.barcode.strip():
+        bc = payload.barcode.strip()
+        insp.barcode = bc
+        _replace_extracted_field(db, inspection_id=insp.id, field_name="barcode", raw_value=bc, canonical_value=bc)
+        updated_keys.append("barcode")
+
+    if payload.mrp and payload.mrp.strip():
+        raw_mrp = payload.mrp.strip()
+        cval, unit, fstatus, vflag = normalize_mrp(raw_mrp)
+        _replace_extracted_field(
+            db,
+            inspection_id=insp.id,
+            field_name="mrp",
+            raw_value=raw_mrp,
+            canonical_value=cval or raw_mrp,
+            unit=unit or "INR",
+            si_base_value=float(cval) if cval else None,
+            si_base_unit=unit or "INR",
+            field_status=vflag or fstatus,
+        )
+        updated_keys.append("mrp")
+
+    if payload.net_quantity and payload.net_quantity.strip():
+        raw_qty = payload.net_quantity.strip()
+        cval, unit, si_val, si_unit, fstatus, vflag = normalize_net_quantity(raw_qty)
+        _replace_extracted_field(
+            db,
+            inspection_id=insp.id,
+            field_name="net_quantity",
+            raw_value=raw_qty,
+            canonical_value=cval or raw_qty,
+            unit=unit,
+            si_base_value=si_val,
+            si_base_unit=si_unit,
+            field_status=vflag or fstatus,
+        )
+        updated_keys.append("net_quantity")
+
+    for date_key, raw_date in (("manufacture_date", payload.manufacture_date), ("expiry_date", payload.expiry_date)):
+        if raw_date and raw_date.strip():
+            rd = raw_date.strip()
+            cval, fstatus, vflag = normalize_date(rd, forbid_future=(date_key == "manufacture_date"))
+            _replace_extracted_field(
+                db,
+                inspection_id=insp.id,
+                field_name=date_key,
+                raw_value=rd,
+                canonical_value=cval or rd,
+                unit="ISO_DATE",
+                field_status=vflag or fstatus,
+            )
+            updated_keys.append(date_key)
+
+    for text_key, raw_text in (
+        ("manufacturer", payload.manufacturer),
+        ("consumer_care", payload.consumer_care),
+        ("country_of_origin", payload.country_of_origin),
+    ):
+        if raw_text and raw_text.strip():
+            rt = raw_text.strip()
+            _replace_extracted_field(db, inspection_id=insp.id, field_name=text_key, raw_value=rt, canonical_value=rt)
+            updated_keys.append(text_key)
+
+    record_audit(
+        db,
+        actor_id=current_user.id,
+        action="OFFICER_PATCHED_FIELDS",
+        resource_type="INSPECTION",
+        resource_id=insp.id,
+        details={"updated_fields": updated_keys, "category_id": insp.category_id},
+        request=request,
+    )
+    db.flush()
+
+    updated = run_evaluation_pipeline(
+        db,
+        insp.id,
+        actor_id=current_user.id,
+        override_category_id=insp.category_id,
+    )
+    return _to_results_out(updated)
 
 
 def _to_results_out(insp: Inspection) -> InspectionResultsOut:

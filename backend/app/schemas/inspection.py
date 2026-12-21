@@ -59,6 +59,21 @@ class ManualInspectionRequest(BaseModel):
     location: str | None = None
 
 
+class PatchFieldsRequest(BaseModel):
+    barcode: str | None = None
+    product_name: str | None = None
+    generic_name: str | None = None
+    mrp: str | None = None
+    net_quantity: str | None = None
+    manufacture_date: str | None = None
+    expiry_date: str | None = None
+    manufacturer: str | None = None
+    consumer_care: str | None = None
+    country_of_origin: str | None = None
+    category_id: str | None = None
+    pdp_area_cm2: float | None = None
+
+
 class OcrTokenIn(BaseModel):
     text: str
     bbox: list[int]

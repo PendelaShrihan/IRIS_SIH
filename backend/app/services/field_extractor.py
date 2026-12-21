@@ -39,8 +39,8 @@ UNIT_ALIASES = {
 ANCHOR_LEXICONS: dict[str, list[str]] = {
     "mrp": ["MRP", "M.R.P", "Max Ret Price", "Maximum Retail Price", "अधिकतम खुदरा मूल्य"],
     "net_quantity": ["Net Qty", "Net Vol", "Net Weight", "Net Wt", "शुद्ध मात्रा"],
-    "manufacture_date": ["Date of Manufacture", "Date of Mfg", "Mfg Date", "Mfd", "MFG DATE", "Packed", "Pkd Date", "निर्माण तिथि"],
-    "expiry_date": ["Exp Date", "Expiry Date", "Best Before", "Use By", "समाप्ति तिथि"],
+    "manufacture_date": ["Date of Manufacture", "Date of Mfg", "Mfg Date", "Mfd", "MFG DATE", "Packed", "Pkd Date", "Pkd.", "Pkd", "निर्माण तिथि"],
+    "expiry_date": ["Exp Date", "Expiry Date", "Exp.", "Exp", "Best Before", "Use By", "समाप्ति तिथि"],
     "manufacturer": ["Manufactured & Marketed by", "Mfg by", "Mfd by", "Manufactured by", "Packed by", "Marketed by", "निर्मित"],
     "consumer_care": ["Customer Care Details", "Consumer Care", "Customer Care", "Helpline", "Toll Free"],
     "generic_name": ["Generic Name", "Commodity", "Product Name"],
@@ -167,6 +167,22 @@ def _is_non_value_header(text: str) -> bool:
     return False
 
 
+def _is_instruction_prose(text: str) -> bool:
+    u = re.sub(r"\s+", " ", text.upper())
+    return any(
+        cue in u
+        for cue in (
+            "WHICHEVER",
+            "EARLIER",
+            "WHICHEVERISEARLER",
+            "SEE BELOW",
+            "SEEBELOW",
+            "ONCE OPENED",
+            "APPRECIATE YOUR",
+        )
+    )
+
+
 def _has_contact_details(text: str) -> bool:
     t = text.strip()
     digits = re.sub(r"\D", "", t)
@@ -209,8 +225,14 @@ def _find_spatial_value(
             continue
         if field_name == "mrp" and re.search(r"\d{5,}/", cand.text):
             continue
-        if field_name in ("manufacture_date", "expiry_date") and not re.search(r"(\d{1,2}[-/]\d{2,4}|20\d{2}|[A-Za-z]{3,9}\s+20\d{2})", cand.text):
-            continue
+        if field_name in ("manufacture_date", "expiry_date"):
+            if re.search(r"(?:fssai|lic\s*[:.]?\s*no)", cand.text, re.IGNORECASE):
+                continue
+            if not re.search(
+                r"(\d{1,2}[-/]\d{2,4}|\d{1,2}[-/\s.][A-Za-z0-9]{3,9}[-/\s.]\d{2,4}|20\d{2}|[A-Za-z]{3,9}\s+20\d{2})",
+                cand.text,
+            ):
+                continue
 
         cx1, cy1, cx2, cy2 = cand.bbox_norm
         cy_c = (cy1 + cy2) / 2.0
@@ -243,7 +265,7 @@ def _find_spatial_value(
 
 
 def normalize_mrp(raw: str) -> tuple[str | None, str | None, str, str | None]:
-    m_lead = re.match(r"^\s*(\d+(?:\.\d{1,2})?)\s+(?:Rs\.?|₹)", raw, re.IGNORECASE)
+    m_lead = re.match(r"^\s*(\d+(?:\.\d{1,2})?)\s*[:;]?\s*(?:Rs\.?|₹|U[S5]P)\b", raw, re.IGNORECASE)
     m = m_lead or re.search(r"(?:Rs\.?|₹|\bMRP\b)\s*[.:/-]?\s*(\d+(?:\.\d{1,2})?)", raw, re.IGNORECASE)
     if not m:
         m = re.search(r"(\d+(?:\.\d{1,2})?)", raw)
@@ -287,6 +309,22 @@ def normalize_net_quantity(raw: str) -> tuple[str | None, str | None, float | No
     return f"{num:g}", unit, round(si_val, 4), si_unit, "VALID", None
 
 
+def _parse_month_token(tok: str) -> int | None:
+    t = tok.strip().lower()
+    if t in MONTH_MAP:
+        return MONTH_MAP[t]
+    if len(t) == 3:
+        mapped = t.translate(str.maketrans({"5": "s", "0": "o", "1": "i", "2": "z", "8": "b"}))
+        if mapped in MONTH_MAP:
+            return MONTH_MAP[mapped]
+        if any(ch.isdigit() for ch in t):
+            short_months = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+            close = [m for m in short_months if levenshtein_distance(mapped, m) == 1]
+            if len(close) == 1:
+                return MONTH_MAP[close[0]]
+    return None
+
+
 def normalize_date(raw: str, *, forbid_future: bool = False, today: date | None = None) -> tuple[str | None, str, str | None]:
     ref_today = today or date.today()
     iso_val: str | None = None
@@ -299,6 +337,21 @@ def normalize_date(raw: str, *, forbid_future: bool = False, today: date | None 
             iso_val = date(y, mo, d).isoformat()
         except ValueError:
             iso_val = None
+
+    # DD/MMM/YY or DD-MMM-YYYY (handles dot-matrix OCR like 19/SEP/26 or 19/5ER/26)
+    if iso_val is None:
+        m_dmomy = re.search(r"\b(\d{1,2})[-/\s.]([A-Za-z0-9]{3,9})[-/\s.](\d{2,4})\b", raw)
+        if m_dmomy and not m_dmomy.group(2).isdigit():
+            d = int(m_dmomy.group(1))
+            mo = _parse_month_token(m_dmomy.group(2))
+            y = int(m_dmomy.group(3))
+            if y < 100:
+                y += 2000
+            if mo is not None:
+                try:
+                    iso_val = date(y, mo, d).isoformat()
+                except ValueError:
+                    iso_val = None
 
     # DD/MM/YYYY or MM/YYYY
     if iso_val is None:
@@ -438,6 +491,8 @@ def extract_fields_from_tokens(
 
     for line in lines:
         for tok in line:
+            if _is_instruction_prose(tok.text):
+                continue
             for field_name, anchor in ranked_anchors:
                 matched_anchor = _matches_anchor(tok.text, [anchor])
                 if not matched_anchor:
@@ -472,6 +527,8 @@ def extract_fields_from_tokens(
 
                 if field_name == "mrp":
                     cval, unit, status, vflag = normalize_mrp(raw_val)
+                    if cval is None:
+                        continue
                     candidates.append(
                         ExtractedFieldCandidate(
                             field_name="mrp",
@@ -510,6 +567,8 @@ def extract_fields_from_tokens(
                         forbid_future=(field_name == "manufacture_date"),
                         today=today,
                     )
+                    if cval is None:
+                        continue
                     candidates.append(
                         ExtractedFieldCandidate(
                             field_name=field_name,
@@ -526,7 +585,12 @@ def extract_fields_from_tokens(
                         )
                     )
                 else:
-                    clean_text = stripped if val_tok is tok else raw_val
+                    if field_name == "consumer_care" and ("@" in raw_val or _has_contact_details(raw_val)):
+                        clean_text = raw_val
+                    else:
+                        clean_text = stripped if val_tok is tok else raw_val
+                    if field_name == "consumer_care":
+                        clean_text = re.sub(r"\(\s*\)|（\s*）|\[\s*\]", "", clean_text).strip(" :-")
                     candidates.append(
                         ExtractedFieldCandidate(
                             field_name=field_name,
@@ -672,5 +736,29 @@ def extract_fields_from_tokens(
                     status="VALID",
                 )
             )
+
+    # Fallback recovery for MRP in USP / see-below inkjet blocks (e.g. "110:U5P 0.37/")
+    if not any(c.field_name == "mrp" for c in candidates):
+        for tok in filtered:
+            m_usp = re.match(r"^\s*(?:Rs\.?|₹)?\s*(\d+(?:\.\d{1,2})?)\s*[:;]?\s*(?:Rs\.?|₹|U[S5]P)\b", tok.text, re.IGNORECASE)
+            if m_usp:
+                cval, unit, status, vflag = normalize_mrp(tok.text)
+                if cval is not None:
+                    candidates.append(
+                        ExtractedFieldCandidate(
+                            field_name="mrp",
+                            raw_value=tok.text,
+                            canonical_value=cval,
+                            unit=unit,
+                            si_base_value=float(cval),
+                            si_base_unit=unit,
+                            confidence=tok.confidence,
+                            bbox_norm=tok.bbox_norm,
+                            surface_layer=tok.surface_layer,
+                            status=status,
+                            violation_flag=vflag,
+                        )
+                    )
+                    break
 
     return candidates

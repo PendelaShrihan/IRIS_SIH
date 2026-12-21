@@ -1,0 +1,45 @@
+# Render Blueprint for IRIS LegalMetrology
+# Deploy from GitHub branch: iris-lmpc-fullstack
+
+databases:
+  - name: iris-postgres
+    databaseName: iris_lmpc
+    user: iris
+    plan: free
+
+services:
+  - type: web
+    name: iris-api
+    runtime: docker
+    rootDir: backend
+    plan: standard # Standard (2GB RAM) recommended for RapidOCR + OpenCV + Tesseract
+    healthCheckPath: /health
+    disk:
+      name: iris-uploads
+      mountPath: /var/data/iris
+      sizeGB: 5
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: iris-postgres
+          property: connectionString
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: STORAGE_BACKEND
+        value: local
+      - key: LOCAL_STORAGE_DIR
+        value: /var/data/iris
+      - key: CORS_ORIGINS
+        value: "*"
+      - key: DEBUG
+        value: "false"
+
+  - type: web
+    name: iris-frontend
+    runtime: docker
+    rootDir: frontend
+    plan: free
+    envVars:
+      # Set this in Render Dashboard to https://<your-iris-api-service>.onrender.com/api/v1
+      - key: NEXT_PUBLIC_API_BASE_URL
+        sync: false

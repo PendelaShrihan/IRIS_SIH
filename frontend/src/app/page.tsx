@@ -116,13 +116,10 @@ export default function HomePage() {
   const isAdminScreen = screen.startsWith("admin.");
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-3 sm:p-6 iris-stage">
+    <div className="min-h-dvh flex items-center justify-center p-0 sm:p-6 iris-stage">
       <div
-        className="relative overflow-hidden transition-colors duration-300"
+        className="relative overflow-hidden transition-colors duration-300 w-full h-dvh sm:w-[390px] sm:h-[844px] rounded-none sm:rounded-[44px]"
         style={{
-          width: 390,
-          height: 844,
-          borderRadius: 44,
           background: isAdminScreen ? "#0b1721" : "#f3f6f8",
           border: isAdminScreen ? "1px solid rgba(77,217,240,0.22)" : "1px solid rgba(148,163,184,0.45)",
           boxShadow: isAdminScreen

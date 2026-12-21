@@ -137,6 +137,21 @@ export interface InspectionFieldsOut {
   extracted_fields: ExtractedFieldOut[];
 }
 
+export interface PatchFieldsRequest {
+  barcode?: string;
+  product_name?: string;
+  generic_name?: string;
+  mrp?: string;
+  net_quantity?: string;
+  manufacture_date?: string;
+  expiry_date?: string;
+  manufacturer?: string;
+  consumer_care?: string;
+  country_of_origin?: string;
+  category_id?: string;
+  pdp_area_cm2?: number;
+}
+
 export interface EvidenceOut {
   id: string;
   field_name: string;
@@ -520,6 +535,12 @@ export const api = {
 
   getFields: (token: string, id: string) =>
     request<InspectionFieldsOut>(`/inspections/${id}/fields`, token),
+
+  patchFields: (token: string, id: string, payload: PatchFieldsRequest) =>
+    request<InspectionResultsOut>(`/inspections/${id}/fields`, token, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
 
   evaluateInspection: (
     token: string,

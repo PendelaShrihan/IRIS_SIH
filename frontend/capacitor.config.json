@@ -1,0 +1,9 @@
+{
+  "appId": "in.gov.iris.lmpc",
+  "appName": "IRIS LegalMetro",
+  "webDir": "out",
+  "server": {
+    "androidScheme": "http",
+    "cleartext": true
+  }
+}

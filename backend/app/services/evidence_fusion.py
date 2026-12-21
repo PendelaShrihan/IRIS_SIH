@@ -6,6 +6,35 @@ from app.services.field_extractor import levenshtein_distance
 
 CONF_DELTA_AUTO_SELECT = 0.35
 MIN_AUTO_SELECT_CONF = 0.75
+COMPLEMENTARY_TEXT_FIELDS = {"manufacturer", "consumer_care"}
+
+
+def _merge_complementary_texts(items: list["FieldInput"]) -> tuple[str, float, list[str]]:
+    """Merge non-contradictory multi-part declarations (e.g. Mfg+Mkt by, Phone+Email)."""
+    cleaned: list[tuple[str, str, float]] = []
+    for item in sorted(items, key=lambda c: c.confidence, reverse=True):
+        val = (item.canonical_value or item.raw_value or "").strip()
+        if not val:
+            continue
+        norm = re.sub(r"[^a-z0-9]", "", val.lower())
+        if not norm:
+            continue
+        # Drop truncated/noisier duplicates whose alphanumeric sequence is already contained in a fuller match
+        is_subset = False
+        for idx, (_, existing_norm, existing_conf) in enumerate(cleaned):
+            if norm in existing_norm:
+                is_subset = True
+                break
+            if existing_norm in norm and item.confidence >= existing_conf - 0.15:
+                cleaned[idx] = (val, norm, item.confidence)
+                is_subset = True
+                break
+        if not is_subset:
+            cleaned.append((val, norm, item.confidence))
+
+    values = [v for v, _, _ in cleaned]
+    avg_conf = round(sum(c for _, _, c in cleaned) / len(cleaned), 4) if cleaned else 0.0
+    return " | ".join(values), avg_conf, values
 
 
 @dataclass(frozen=True)
@@ -129,6 +158,9 @@ def fuse_multi_image_evidence(
             continue
 
         deduped = _deduplicate_candidates(field_name, raw_cands)
+        valid_deduped = [c for c in deduped if c.canonical_value is not None and c.status != "MISSING"]
+        if valid_deduped:
+            deduped = valid_deduped
 
         # Stage 2: Surface Hierarchy / Over-stickering check (MRP sticker > primary)
         if field_name == "mrp":
@@ -201,6 +233,25 @@ def fuse_multi_image_evidence(
                 )
             )
             continue
+
+        # Complementary multi-part declarations (Mfd + Mkt by, helpline + email) combine rather than conflict
+        if field_name in COMPLEMENTARY_TEXT_FIELDS:
+            merged_val, merged_conf, parts = _merge_complementary_texts(deduped)
+            if merged_val:
+                nodes.append(
+                    FusedEvidenceNode(
+                        field_name=field_name,
+                        resolution_status="CONSENSUS_MATCH",
+                        resolved_value=merged_val,
+                        unit=deduped[0].unit,
+                        si_base_value=None,
+                        si_base_unit=None,
+                        confidence=merged_conf,
+                        candidates=[asdict(c) for c in deduped],
+                        conflict_detail={"merged_complementary": parts} if len(parts) > 1 else None,
+                    )
+                )
+                continue
 
         # Stage 4: Confidence Delta Check
         ranked = sorted(deduped, key=lambda c: c.confidence, reverse=True)
