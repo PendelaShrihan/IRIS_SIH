@@ -50,19 +50,19 @@ export default function AnalyticsScreen({ token, user, onNav, activeTab }: Props
   const complianceRate = Math.round(data?.compliance_rate_pct ?? 0);
 
   return (
-    <div className="flex flex-col h-full" style={{ background: "#f3f6f8" }}>
+    <div className="flex flex-col h-full" style={{ background: "var(--iris-bg)" }}>
       <StatusBar />
 
-      <div className="flex items-center justify-between px-5 pt-2.5 pb-3.5 bg-white/75 backdrop-blur-sm" style={{ borderBottom: "1px solid #e2e8f0" }}>
+      <div className="flex items-center justify-between px-5 pt-2.5 pb-3.5 iris-header">
         <div>
-          <h2 className="text-lg font-bold font-display leading-tight" style={{ color: "#0a3d47" }}>
+          <h2 className="text-lg font-bold font-display leading-tight" style={{ color: "var(--iris-ink-strong)" }}>
             Analytics
           </h2>
-          <p className="text-xs mt-0.5" style={{ color: "#64748b" }}>
+          <p className="text-xs mt-0.5" style={{ color: "var(--iris-ink-muted)" }}>
             {user.zone || user.role}
           </p>
         </div>
-        <div className="flex gap-1 p-1 rounded-xl" style={{ background: "#e2e8f0" }}>
+        <div className="flex gap-1 p-1 rounded-xl" style={{ background: "var(--iris-surface-chip)" }}>
           {(["7d", "30d", "90d"] as Period[]).map((p) => {
             const active = period === p;
             return (
@@ -72,7 +72,7 @@ export default function AnalyticsScreen({ token, user, onNav, activeTab }: Props
                 className="px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer transition-all iris-press tabular-nums"
                 style={{
                   background: active ? "#0f5f6e" : "transparent",
-                  color: active ? "#fff" : "#475569",
+                  color: active ? "#fff" : "var(--iris-ink-body)",
                   boxShadow: active ? "0 1px 4px rgba(10,61,71,0.22)" : "none",
                 }}
               >
@@ -114,10 +114,10 @@ export default function AnalyticsScreen({ token, user, onNav, activeTab }: Props
             {/* Bar chart */}
             <div className="rounded-2xl p-4 iris-card anim-fade-up" style={{ animationDelay: "140ms" }}>
               <div className="flex items-center justify-between mb-4">
-                <h3 className="text-sm font-bold font-display" style={{ color: "#0a3d47" }}>
+                <h3 className="text-sm font-bold font-display" style={{ color: "var(--iris-ink-strong)" }}>
                   Daily Scan Activity
                 </h3>
-                <div className="flex items-center gap-3 text-[11px] font-medium" style={{ color: "#64748b" }}>
+                <div className="flex items-center gap-3 text-[11px] font-medium" style={{ color: "var(--iris-ink-muted)" }}>
                   <span className="flex items-center gap-1.5">
                     <span className="w-2 h-2 rounded-sm inline-block" style={{ background: "#0f5f6e" }} /> Pass
                   </span>
@@ -144,7 +144,7 @@ export default function AnalyticsScreen({ token, user, onNav, activeTab }: Props
                       </div>
                       <span
                         className="truncate tabular-nums"
-                        style={{ color: isToday ? "#0f5f6e" : "#94a3b8", fontWeight: isToday ? 700 : 500, fontSize: 9.5 }}
+                        style={{ color: isToday ? "var(--iris-accent)" : "var(--iris-ink-subtle)", fontWeight: isToday ? 700 : 500, fontSize: 9.5 }}
                       >
                         {d.label}
                       </span>
@@ -156,11 +156,11 @@ export default function AnalyticsScreen({ token, user, onNav, activeTab }: Props
 
             {/* Category compliance */}
             <div className="rounded-2xl p-4 iris-card anim-fade-up" style={{ animationDelay: "180ms" }}>
-              <h3 className="text-sm font-bold mb-3 font-display" style={{ color: "#0a3d47" }}>
+              <h3 className="text-sm font-bold mb-3 font-display" style={{ color: "var(--iris-ink-strong)" }}>
                 Compliance by Category
               </h3>
               {data?.by_category.length === 0 ? (
-                <p className="text-xs" style={{ color: "#94a3b8" }}>
+                <p className="text-xs" style={{ color: "var(--iris-ink-subtle)" }}>
                   No categorized inspections in this period.
                 </p>
               ) : (
@@ -172,10 +172,10 @@ export default function AnalyticsScreen({ token, user, onNav, activeTab }: Props
                         <div className="flex items-center justify-between mb-1">
                           <div className="flex items-center gap-2 min-w-0">
                             <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: color }} />
-                            <span className="text-xs font-semibold truncate" style={{ color: "#0a3d47" }}>
+                            <span className="text-xs font-semibold truncate" style={{ color: "var(--iris-ink-strong)" }}>
                               {cat.category_name}
                             </span>
-                            <span className="text-xs tabular-nums" style={{ color: "#94a3b8" }}>
+                            <span className="text-xs tabular-nums" style={{ color: "var(--iris-ink-subtle)" }}>
                               ({cat.count})
                             </span>
                           </div>
@@ -183,7 +183,7 @@ export default function AnalyticsScreen({ token, user, onNav, activeTab }: Props
                             {Math.round(cat.compliance_pct)}%
                           </span>
                         </div>
-                        <div className="h-2 rounded-full overflow-hidden" style={{ background: "#eef2f6" }}>
+                        <div className="h-2 rounded-full overflow-hidden" style={{ background: "var(--iris-track)" }}>
                           <div
                             className="h-full rounded-full transition-all duration-500"
                             style={{ width: `${cat.compliance_pct}%`, background: color }}

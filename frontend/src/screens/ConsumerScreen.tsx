@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { api, type ConsumerScanOut } from "@/lib/api";
 import StatusBar from "@/components/StatusBar";
+import ThemeSwitcher from "@/components/ThemeSwitcher";
 
 interface Props {
   token?: string | null;
@@ -122,44 +123,45 @@ export default function ConsumerScreen({ token, onLogout }: Props) {
   const isCompliant = scanResult?.status === "COMPLIANT";
 
   return (
-    <div className="flex flex-col h-full relative" style={{ background: "#f3f6f8" }}>
+    <div className="flex flex-col h-full relative" style={{ background: "var(--iris-bg)" }}>
       <StatusBar />
 
       {/* Header */}
-      <div className="px-5 pt-2 pb-3.5 bg-white/75 backdrop-blur-sm" style={{ borderBottom: "1px solid #e2e8f0" }}>
+      <div className="px-5 pt-2 pb-3.5 iris-header">
+        <div className="flex items-center justify-between gap-2 mb-1.5">
+          <span
+            className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider"
+            style={{ background: "#dcfce7", color: "#15803d", border: "1px solid #bbf7d0" }}
+          >
+            Public Portal
+          </span>
+          <ThemeSwitcher variant="pill" />
+        </div>
         <div className="flex items-center justify-between gap-2">
           <div>
-            <div className="flex items-center gap-2 mb-1">
-              <span
-                className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider"
-                style={{ background: "#dcfce7", color: "#15803d", border: "1px solid #bbf7d0" }}
-              >
-                Public Portal
-              </span>
-            </div>
-            <h2 className="text-lg font-bold leading-tight" style={{ color: "#0a3d47" }}>
+            <h2 className="text-lg font-bold leading-tight" style={{ color: "var(--iris-ink-strong)" }}>
               Verify Packaged Product
             </h2>
-            <p className="text-xs mt-0.5" style={{ color: "#64748b" }}>
+            <p className="text-xs mt-0.5" style={{ color: "var(--iris-ink-muted)" }}>
               Instant LMPC declaration check before you buy
             </p>
           </div>
           <button
             onClick={onLogout}
             className="w-9 h-9 rounded-xl flex items-center justify-center cursor-pointer iris-press"
-            style={{ background: "#f8fafc", border: "1.5px solid #e2e8f0" }}
+            style={{ background: "var(--iris-surface-2)", border: "1.5px solid var(--iris-border)" }}
             title="Exit Consumer Mode"
             aria-label="Exit Consumer Mode"
           >
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-              <path d="M6 14H3a1 1 0 01-1-1V3a1 1 0 011-1h3" stroke="#475569" strokeWidth="1.4" strokeLinecap="round" />
-              <path d="M10 11l4-3.5L10 4M14 7.5H6" stroke="#475569" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+              <path d="M6 14H3a1 1 0 01-1-1V3a1 1 0 011-1h3" stroke="var(--iris-ink-body)" strokeWidth="1.4" strokeLinecap="round" />
+              <path d="M10 11l4-3.5L10 4M14 7.5H6" stroke="var(--iris-ink-body)" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </button>
         </div>
 
         {/* Segmented Control */}
-        <div className="flex gap-1 mt-3 p-1 rounded-xl" style={{ background: "#e2e8f0" }}>
+        <div className="flex gap-1 mt-3 p-1 rounded-xl" style={{ background: "var(--iris-surface-chip)" }}>
           {(["scan", "result", "faq"] as ConsumerTab[]).map((t) => {
             const active = tab === t;
             return (
@@ -168,8 +170,8 @@ export default function ConsumerScreen({ token, onLogout }: Props) {
                 onClick={() => setTab(t)}
                 className="flex-1 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-all duration-150 iris-press"
                 style={{
-                  background: active ? "#fff" : "transparent",
-                  color: active ? "#0a3d47" : "#64748b",
+                  background: active ? "var(--iris-surface)" : "transparent",
+                  color: active ? "var(--iris-ink-strong)" : "var(--iris-ink-muted)",
                   boxShadow: active ? "0 1px 3px rgba(10,61,71,0.12)" : "none",
                 }}
               >
@@ -204,14 +206,14 @@ export default function ConsumerScreen({ token, onLogout }: Props) {
           <div className="flex flex-col px-5 py-4 gap-3.5 anim-fade-up">
             <div
               className="rounded-2xl p-3.5 flex items-start gap-3"
-              style={{ background: "rgba(15,95,110,0.07)", border: "1px solid rgba(15,95,110,0.15)" }}
+              style={{ background: "var(--iris-accent-soft)", border: "1px solid var(--iris-accent-border)" }}
             >
               <svg width="17" height="17" viewBox="0 0 18 18" fill="none" className="flex-shrink-0 mt-0.5">
-                <circle cx="9" cy="9" r="7" stroke="#0f5f6e" strokeWidth="1.4" />
-                <path d="M9 8v5" stroke="#0f5f6e" strokeWidth="1.4" strokeLinecap="round" />
-                <circle cx="9" cy="5.7" r="0.8" fill="#0f5f6e" />
+                <circle cx="9" cy="9" r="7" stroke="var(--iris-accent)" strokeWidth="1.4" />
+                <path d="M9 8v5" stroke="var(--iris-accent)" strokeWidth="1.4" strokeLinecap="round" />
+                <circle cx="9" cy="5.7" r="0.8" fill="var(--iris-accent)" />
               </svg>
-              <p className="text-xs leading-relaxed" style={{ color: "#0a3d47" }}>
+              <p className="text-xs leading-relaxed" style={{ color: "var(--iris-ink-strong)" }}>
                 Upload a <strong>clear close-up label photo</strong> or enter a <strong>barcode</strong> (e.g.{" "}
                 <code className="font-mono font-medium">8901030895528</code>) to verify declarations.
               </p>
@@ -296,7 +298,7 @@ export default function ConsumerScreen({ token, onLogout }: Props) {
 
             {/* Barcode Lookup */}
             <div className="rounded-2xl p-4 flex flex-col gap-2.5 iris-card">
-              <label className="text-[11px] font-bold uppercase tracking-[0.08em]" style={{ color: "#64748b" }}>
+              <label className="text-[11px] font-bold uppercase tracking-[0.08em]" style={{ color: "var(--iris-ink-muted)" }}>
                 Or Verify by Barcode / GTIN
               </label>
               <div className="flex gap-2">
@@ -306,15 +308,15 @@ export default function ConsumerScreen({ token, onLogout }: Props) {
                   value={barcode}
                   onChange={(e) => setBarcode(e.target.value)}
                   className="flex-1 px-3 py-2.5 rounded-xl text-sm outline-none font-mono iris-input-shell"
-                  style={{ background: "#f4f7f9", border: "1.5px solid #e2e8f0", color: "#0a3d47" }}
+                  style={{ background: "var(--iris-surface-input)", border: "1.5px solid var(--iris-border)", color: "var(--iris-ink)" }}
                 />
                 <button
                   onClick={handleScanBarcode}
                   disabled={scanning || !barcode.trim()}
                   className="px-4 rounded-xl text-xs font-bold cursor-pointer iris-press font-display"
                   style={{
-                    background: barcode.trim() ? "#0f5f6e" : "#e2e8f0",
-                    color: barcode.trim() ? "#fff" : "#94a3b8",
+                    background: barcode.trim() ? "#0f5f6e" : "var(--iris-surface-chip)",
+                    color: barcode.trim() ? "#fff" : "var(--iris-ink-subtle)",
                   }}
                 >
                   Check
@@ -324,7 +326,7 @@ export default function ConsumerScreen({ token, onLogout }: Props) {
 
             {/* Tips */}
             <div className="rounded-2xl p-4 iris-card flex flex-col gap-2">
-              <p className="text-[11px] font-bold uppercase tracking-[0.08em]" style={{ color: "#94a3b8" }}>
+              <p className="text-[11px] font-bold uppercase tracking-[0.08em]" style={{ color: "var(--iris-ink-subtle)" }}>
                 Capture Checklist
               </p>
               {[
@@ -335,11 +337,11 @@ export default function ConsumerScreen({ token, onLogout }: Props) {
                 <div key={tip} className="flex items-center gap-2.5 py-0.5">
                   <span
                     className="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold tabular-nums flex-shrink-0"
-                    style={{ background: "rgba(15,95,110,0.08)", color: "#0f5f6e" }}
+                    style={{ background: "var(--iris-accent-soft)", color: "var(--iris-accent)" }}
                   >
                     {idx + 1}
                   </span>
-                  <p className="text-xs leading-snug" style={{ color: "#475569" }}>
+                  <p className="text-xs leading-snug" style={{ color: "var(--iris-ink-body)" }}>
                     {tip}
                   </p>
                 </div>
@@ -405,23 +407,23 @@ export default function ConsumerScreen({ token, onLogout }: Props) {
                 </div>
 
                 <div className="rounded-2xl p-4 flex flex-col gap-1 iris-card">
-                  <p className="font-bold text-sm font-display" style={{ color: "#0a3d47" }}>
+                  <p className="font-bold text-sm font-display" style={{ color: "var(--iris-ink-strong)" }}>
                     {scanResult.product_name || "Packaged Product"}
                   </p>
                   {scanResult.brand && (
-                    <p className="text-xs" style={{ color: "#64748b" }}>
+                    <p className="text-xs" style={{ color: "var(--iris-ink-muted)" }}>
                       Brand: {scanResult.brand}
                     </p>
                   )}
-                  <p className="text-xs font-mono" style={{ color: "#64748b" }}>
+                  <p className="text-xs font-mono" style={{ color: "var(--iris-ink-muted)" }}>
                     Barcode: {scanResult.barcode || "—"} {scanResult.category_id ? `· ${scanResult.category_id}` : ""}
                   </p>
                 </div>
 
                 {scanResult.fields.length > 0 && (
                   <div className="rounded-2xl overflow-hidden iris-card">
-                    <div className="px-4 py-2.5" style={{ background: "#f8fafc", borderBottom: "1px solid #e2e8f0" }}>
-                      <p className="text-[11px] font-bold uppercase tracking-[0.08em]" style={{ color: "#64748b" }}>
+                    <div className="px-4 py-2.5" style={{ background: "var(--iris-surface-2)", borderBottom: "1px solid var(--iris-border)" }}>
+                      <p className="text-[11px] font-bold uppercase tracking-[0.08em]" style={{ color: "var(--iris-ink-muted)" }}>
                         Verified Label Fields
                       </p>
                     </div>
@@ -431,7 +433,7 @@ export default function ConsumerScreen({ token, onLogout }: Props) {
                         className="flex items-center gap-3 px-4 py-3 anim-fade-up"
                         style={{
                           animationDelay: `${i * 35}ms`,
-                          borderBottom: i < scanResult.fields.length - 1 ? "1px solid #f1f5f9" : "none",
+                          borderBottom: i < scanResult.fields.length - 1 ? "1px solid var(--iris-divider)" : "none",
                         }}
                       >
                         <span
@@ -444,10 +446,10 @@ export default function ConsumerScreen({ token, onLogout }: Props) {
                           {f.status === "PASS" ? "✓" : f.status === "FAIL" ? "✕" : "!"}
                         </span>
                         <div className="flex-1 min-w-0">
-                          <p className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: "#64748b" }}>
+                          <p className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: "var(--iris-ink-muted)" }}>
                             {f.label}
                           </p>
-                          <p className="text-sm font-medium truncate tabular-nums" style={{ color: f.status === "FAIL" ? "#dc2626" : "#0a3d47" }}>
+                          <p className="text-sm font-medium truncate tabular-nums" style={{ color: f.status === "FAIL" ? "#dc2626" : "var(--iris-ink-strong)" }}>
                             {f.value ? `${f.value}${f.unit ? ` ${f.unit}` : ""}` : "Not detected"}
                           </p>
                         </div>
@@ -548,7 +550,7 @@ export default function ConsumerScreen({ token, onLogout }: Props) {
                 className="w-full text-left rounded-2xl overflow-hidden cursor-pointer iris-card iris-card-hover"
               >
                 <div className="flex items-center justify-between px-4 py-3.5">
-                  <p className="text-sm font-semibold flex-1 text-left pr-2 font-display" style={{ color: "#0a3d47" }}>
+                  <p className="text-sm font-semibold flex-1 text-left pr-2 font-display" style={{ color: "var(--iris-ink-strong)" }}>
                     {faq.q}
                   </p>
                   <svg
@@ -558,12 +560,12 @@ export default function ConsumerScreen({ token, onLogout }: Props) {
                     fill="none"
                     style={{ transform: openFaq === i ? "rotate(180deg)" : "none", transition: "transform 200ms ease", flexShrink: 0 }}
                   >
-                    <path d="M4 6l4 4 4-4" stroke="#64748b" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                    <path d="M4 6l4 4 4-4" stroke="var(--iris-ink-muted)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
                   </svg>
                 </div>
                 {openFaq === i && (
-                  <div className="px-4 pb-4 anim-fade-up" style={{ borderTop: "1px solid #f1f5f9" }}>
-                    <p className="text-xs leading-relaxed mt-2.5" style={{ color: "#475569" }}>
+                  <div className="px-4 pb-4 anim-fade-up" style={{ borderTop: "1px solid var(--iris-divider)" }}>
+                    <p className="text-xs leading-relaxed mt-2.5" style={{ color: "var(--iris-ink-body)" }}>
                       {faq.a}
                     </p>
                   </div>
@@ -571,25 +573,25 @@ export default function ConsumerScreen({ token, onLogout }: Props) {
               </button>
             ))}
 
-            <div className="rounded-2xl p-4 flex items-center gap-3 mt-1 iris-card" style={{ borderColor: "rgba(15,95,110,0.35)" }}>
-              <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0" style={{ background: "#e0f2f7" }}>
+            <div className="rounded-2xl p-4 flex items-center gap-3 mt-1 iris-card" style={{ borderColor: "var(--iris-accent-border)" }}>
+              <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0" style={{ background: "var(--iris-accent-soft)" }}>
                 <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
                   <path
                     d="M3.5 3h3l1.3 3.4-1.6 1.2a9 9 0 004.2 4.2l1.2-1.6L15 11.5v3a1 1 0 01-1 1A11 11 0 012.5 4a1 1 0 011-1z"
-                    stroke="#0f5f6e"
+                    stroke="var(--iris-accent)"
                     strokeWidth="1.4"
                     strokeLinejoin="round"
                   />
                 </svg>
               </div>
               <div>
-                <p className="text-sm font-bold font-display" style={{ color: "#0a3d47" }}>
+                <p className="text-sm font-bold font-display" style={{ color: "var(--iris-ink-strong)" }}>
                   National Consumer Helpline
                 </p>
-                <p className="text-xs font-bold font-mono tabular-nums" style={{ color: "#0f5f6e" }}>
+                <p className="text-xs font-bold font-mono tabular-nums" style={{ color: "var(--iris-accent)" }}>
                   1800-11-4000
                 </p>
-                <p className="text-[11px]" style={{ color: "#94a3b8" }}>
+                <p className="text-[11px]" style={{ color: "var(--iris-ink-subtle)" }}>
                   Toll-Free · Mon–Sat 9 AM – 6 PM
                 </p>
               </div>
@@ -605,16 +607,16 @@ export default function ConsumerScreen({ token, onLogout }: Props) {
           <form
             onSubmit={handleSubmitComplaint}
             className="rounded-t-[28px] p-5 flex flex-col gap-3 anim-sheet-up"
-            style={{ background: "#f3f6f8", boxShadow: "0 -14px 40px rgba(8,22,34,0.28)" }}
+            style={{ background: "var(--iris-bg)", boxShadow: "0 -14px 40px rgba(8,22,34,0.28)" }}
           >
             <div className="flex items-center justify-between">
-              <h3 className="font-bold text-base font-display" style={{ color: "#0a3d47" }}>
+              <h3 className="font-bold text-base font-display" style={{ color: "var(--iris-ink-strong)" }}>
                 Report Packaging Violation
               </h3>
               <button
                 type="button"
                 onClick={() => setShowComplaint(false)}
-                className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-slate-200/80 text-slate-600 cursor-pointer iris-press"
+                className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 cursor-pointer iris-press"
               >
                 Close
               </button>
@@ -626,7 +628,7 @@ export default function ConsumerScreen({ token, onLogout }: Props) {
               value={issueSummary}
               onChange={(e) => setIssueSummary(e.target.value)}
               className="w-full p-3 rounded-xl text-sm outline-none iris-input-shell"
-              style={{ background: "#fff", border: "1.5px solid #e2e8f0", color: "#0f172a" }}
+              style={{ background: "var(--iris-surface)", border: "1.5px solid var(--iris-border)", color: "var(--iris-ink)" }}
             />
             <input
               type="text"
@@ -634,7 +636,7 @@ export default function ConsumerScreen({ token, onLogout }: Props) {
               value={location}
               onChange={(e) => setLocation(e.target.value)}
               className="w-full p-3 rounded-xl text-sm outline-none iris-input-shell"
-              style={{ background: "#fff", border: "1.5px solid #e2e8f0", color: "#0f172a" }}
+              style={{ background: "var(--iris-surface)", border: "1.5px solid var(--iris-border)", color: "var(--iris-ink)" }}
             />
             <input
               type="text"
@@ -642,7 +644,7 @@ export default function ConsumerScreen({ token, onLogout }: Props) {
               value={contact}
               onChange={(e) => setContact(e.target.value)}
               className="w-full p-3 rounded-xl text-sm outline-none iris-input-shell"
-              style={{ background: "#fff", border: "1.5px solid #e2e8f0", color: "#0f172a" }}
+              style={{ background: "var(--iris-surface)", border: "1.5px solid var(--iris-border)", color: "var(--iris-ink)" }}
             />
             <button
               type="submit"

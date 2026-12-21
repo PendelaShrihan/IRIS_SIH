@@ -233,26 +233,26 @@ export default function ResultScreen({ token, user, inspectionId, onBack }: Prop
     : "linear-gradient(135deg, #b45309 0%, #d97706 100%)";
 
   return (
-    <div className="flex flex-col h-full relative" style={{ background: "#f3f6f8" }}>
+    <div className="flex flex-col h-full relative" style={{ background: "var(--iris-bg)" }}>
       <StatusBar />
 
       {/* Header */}
-      <div className="flex items-center gap-3 px-5 py-3 bg-white/80 backdrop-blur-sm" style={{ borderBottom: "1px solid #e2e8f0" }}>
+      <div className="flex items-center gap-3 px-5 py-3 iris-header">
         <button
           onClick={onBack}
           className="w-9 h-9 rounded-xl flex items-center justify-center cursor-pointer iris-press"
-          style={{ background: "#fff", border: "1.5px solid #cbd5e1" }}
+          style={{ background: "var(--iris-surface)", border: "1.5px solid var(--iris-border-strong)" }}
           aria-label="Back to scanner"
         >
           <svg width="17" height="17" viewBox="0 0 18 18" fill="none">
-            <path d="M11 5L7 9l4 4" stroke="#0a3d47" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+            <path d="M11 5L7 9l4 4" stroke="var(--iris-ink-strong)" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         </button>
         <div className="flex-1 min-w-0">
-          <h2 className="text-base font-bold font-display leading-tight" style={{ color: "#0a3d47" }}>
+          <h2 className="text-base font-bold font-display leading-tight" style={{ color: "var(--iris-ink-strong)" }}>
             Inspection Report
           </h2>
-          <p className="text-[11px] font-mono truncate tabular-nums" style={{ color: "#64748b" }}>
+          <p className="text-[11px] font-mono truncate tabular-nums" style={{ color: "var(--iris-ink-muted)" }}>
             ID: {inspectionId.slice(0, 13)}
           </p>
         </div>
@@ -260,7 +260,7 @@ export default function ResultScreen({ token, user, inspectionId, onBack }: Prop
           <button
             onClick={() => setActiveReport(reports[0])}
             className="px-2.5 py-1.5 rounded-xl text-xs font-bold cursor-pointer iris-press tabular-nums"
-            style={{ background: "rgba(15,95,110,0.1)", color: "#0f5f6e" }}
+            style={{ background: "var(--iris-accent-soft)", color: "var(--iris-accent)" }}
           >
             Reports ({reports.length})
           </button>
@@ -387,29 +387,29 @@ export default function ResultScreen({ token, user, inspectionId, onBack }: Prop
                 )}
               </div>
               <div className="flex-1 min-w-0">
-                <p className="text-[11px] font-semibold uppercase tracking-wider mb-0.5 tabular-nums" style={{ color: "#94a3b8" }}>
+                <p className="text-[11px] font-semibold uppercase tracking-wider mb-0.5 tabular-nums" style={{ color: "var(--iris-ink-subtle)" }}>
                   {detail?.source || "SCAN"} · {detail?.image_count || 0} frames
                 </p>
-                <h4 className="font-bold text-sm truncate font-display" style={{ color: "#0a3d47" }}>
+                <h4 className="font-bold text-sm truncate font-display" style={{ color: "var(--iris-ink-strong)" }}>
                   {results?.product_name || detail?.product_name || "Packaged Commodity"}
                 </h4>
-                <p className="text-xs truncate font-mono mt-0.5" style={{ color: "#64748b" }}>
+                <p className="text-xs truncate font-mono mt-0.5" style={{ color: "var(--iris-ink-muted)" }}>
                   {results?.barcode || detail?.barcode || "No barcode detected"}
                 </p>
                 <div className="flex items-center gap-2 mt-1.5">
                   <div
                     className="px-2 py-0.5 rounded-full text-[11px] font-semibold"
-                    style={{ background: "rgba(15,95,110,0.09)", color: "#0f5f6e" }}
+                    style={{ background: "var(--iris-accent-soft)", color: "var(--iris-accent)" }}
                   >
                     {results?.category_id || "Uncategorized"}
                   </div>
                 </div>
               </div>
               <div className="flex flex-col items-end gap-0.5 flex-shrink-0 tabular-nums">
-                <p className="text-[11px] font-medium" style={{ color: "#64748b" }}>
+                <p className="text-[11px] font-medium" style={{ color: "var(--iris-ink-muted)" }}>
                   {formatShortDate(detail?.created_at)}
                 </p>
-                <p className="text-[11px]" style={{ color: "#94a3b8" }}>
+                <p className="text-[11px]" style={{ color: "var(--iris-ink-subtle)" }}>
                   {formatShortTime(detail?.created_at)}
                 </p>
               </div>
@@ -420,22 +420,22 @@ export default function ResultScreen({ token, user, inspectionId, onBack }: Prop
               <div className="rounded-2xl px-4 py-3 flex items-center gap-3 iris-card anim-fade-up" style={{ animationDelay: "70ms" }}>
                 <div
                   className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0"
-                  style={{ background: "rgba(15,95,110,0.09)" }}
+                  style={{ background: "var(--iris-accent-soft)" }}
                 >
                   <svg width="16" height="16" viewBox="0 0 18 18" fill="none">
                     <path
                       d="M9 16s5.5-4.8 5.5-9A5.5 5.5 0 103.5 7C3.5 11.2 9 16 9 16z"
-                      stroke="#0f5f6e"
+                      stroke="var(--iris-accent)"
                       strokeWidth="1.4"
                     />
-                    <circle cx="9" cy="7" r="2" stroke="#0f5f6e" strokeWidth="1.4" />
+                    <circle cx="9" cy="7" r="2" stroke="var(--iris-accent)" strokeWidth="1.4" />
                   </svg>
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-xs font-semibold truncate" style={{ color: "#0a3d47" }}>
+                  <p className="text-xs font-semibold truncate" style={{ color: "var(--iris-ink-strong)" }}>
                     {results?.location || detail?.location}
                   </p>
-                  <p className="text-[11px]" style={{ color: "#94a3b8" }}>
+                  <p className="text-[11px]" style={{ color: "var(--iris-ink-subtle)" }}>
                     Inspection site
                   </p>
                 </div>
@@ -445,7 +445,7 @@ export default function ResultScreen({ token, user, inspectionId, onBack }: Prop
             {/* Image Quality summary */}
             {detail && detail.images.length > 0 && (
               <div className="anim-fade-up" style={{ animationDelay: "100ms" }}>
-                <h3 className="text-xs font-bold uppercase tracking-[0.08em] mb-2 px-1" style={{ color: "#64748b" }}>
+                <h3 className="text-xs font-bold uppercase tracking-[0.08em] mb-2 px-1" style={{ color: "var(--iris-ink-muted)" }}>
                   Frame Quality Gate ({detail.images.length})
                 </h3>
                 <div className="rounded-2xl overflow-hidden iris-card">
@@ -453,9 +453,9 @@ export default function ResultScreen({ token, user, inspectionId, onBack }: Prop
                     <div
                       key={img.id}
                       className="flex items-center justify-between px-4 py-2.5 text-xs tabular-nums"
-                      style={{ borderBottom: i < detail.images.length - 1 ? "1px solid #f1f5f9" : "none" }}
+                      style={{ borderBottom: i < detail.images.length - 1 ? "1px solid var(--iris-divider)" : "none" }}
                     >
-                      <span className="font-semibold" style={{ color: "#0a3d47" }}>
+                      <span className="font-semibold" style={{ color: "var(--iris-ink-strong)" }}>
                         Frame #{img.frame_index}{" "}
                         <span className="font-mono font-normal text-slate-400">
                           ({img.width || "?"}×{img.height || "?"})
@@ -511,7 +511,7 @@ export default function ResultScreen({ token, user, inspectionId, onBack }: Prop
 
               {editingFields ? (
                 <form onSubmit={handleSaveFields} className="rounded-2xl p-4 iris-card flex flex-col gap-3 anim-pop">
-                  <p className="text-xs leading-relaxed" style={{ color: "#64748b" }}>
+                  <p className="text-xs leading-relaxed" style={{ color: "var(--iris-ink-muted)" }}>
                     Fill missing declarations or fix misread OCR text, then re-evaluate all 11 LMPC rules:
                   </p>
                   {[
@@ -525,7 +525,7 @@ export default function ResultScreen({ token, user, inspectionId, onBack }: Prop
                     { key: "barcode", label: "Barcode / EAN", placeholder: "e.g. 89012621010504" },
                   ].map((f) => (
                     <div key={f.key} className="flex flex-col gap-1">
-                      <label className="text-[10.5px] font-bold uppercase tracking-wider" style={{ color: "#64748b" }}>
+                      <label className="text-[10.5px] font-bold uppercase tracking-wider" style={{ color: "var(--iris-ink-muted)" }}>
                         {f.label}
                       </label>
                       <input
@@ -534,7 +534,7 @@ export default function ResultScreen({ token, user, inspectionId, onBack }: Prop
                         value={fieldDraft[f.key] || ""}
                         onChange={(e) => setFieldDraft((prev) => ({ ...prev, [f.key]: e.target.value }))}
                         className="w-full px-3 py-2 rounded-xl text-xs outline-none iris-input-shell"
-                        style={{ background: "#f4f7f9", border: "1.5px solid #e2e8f0", color: "#0a3d47" }}
+                        style={{ background: "var(--iris-surface-input)", border: "1.5px solid var(--iris-border)", color: "var(--iris-ink)" }}
                       />
                     </div>
                   ))}
@@ -556,13 +556,13 @@ export default function ResultScreen({ token, user, inspectionId, onBack }: Prop
                     <div
                       key={ev.id}
                       className="flex items-center justify-between px-4 py-3 gap-2.5"
-                      style={{ borderBottom: i < evidences.length - 1 ? "1px solid #f1f5f9" : "none" }}
+                      style={{ borderBottom: i < evidences.length - 1 ? "1px solid var(--iris-divider)" : "none" }}
                     >
                       <div className="min-w-0">
-                        <p className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: "#64748b" }}>
+                        <p className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: "var(--iris-ink-muted)" }}>
                           {ev.field_name.replace(/_/g, " ")}
                         </p>
-                        <p className="text-sm font-medium truncate tabular-nums mt-0.5" style={{ color: "#0a3d47" }}>
+                        <p className="text-sm font-medium truncate tabular-nums mt-0.5" style={{ color: "var(--iris-ink-strong)" }}>
                           {ev.resolved_value ? `${ev.resolved_value}${ev.unit ? ` ${ev.unit}` : ""}` : "Missing"}
                         </p>
                       </div>
@@ -632,7 +632,7 @@ export default function ResultScreen({ token, user, inspectionId, onBack }: Prop
                 onChange={(e) => setNotes(e.target.value)}
                 rows={2}
                 className="w-full text-sm outline-none resize-none p-3 rounded-xl iris-input-shell"
-                style={{ color: "#0f172a", background: "#f4f7f9", border: "1.5px solid #e2e8f0" }}
+                style={{ color: "var(--iris-ink)", background: "var(--iris-surface-input)", border: "1.5px solid var(--iris-border)" }}
               />
 
               <div className="flex gap-2">
@@ -640,7 +640,7 @@ export default function ResultScreen({ token, user, inspectionId, onBack }: Prop
                   value={selectedCat}
                   onChange={(e) => setSelectedCat(e.target.value)}
                   className="flex-1 text-xs p-2.5 rounded-xl outline-none iris-input-shell"
-                  style={{ background: "#f4f7f9", border: "1.5px solid #e2e8f0", color: "#0a3d47" }}
+                  style={{ background: "var(--iris-surface-input)", border: "1.5px solid var(--iris-border)", color: "var(--iris-ink-strong)" }}
                 >
                   <option value="">Assign category…</option>
                   {categories.map((c) => (
@@ -712,8 +712,8 @@ export default function ResultScreen({ token, user, inspectionId, onBack }: Prop
 
       {/* Bottom CTAs */}
       <div
-        className="px-5 py-3 flex gap-3 flex-shrink-0 bg-white/90 backdrop-blur-sm"
-        style={{ borderTop: "1px solid #e2e8f0" }}
+        className="px-5 py-3 flex gap-3 flex-shrink-0 iris-header"
+        style={{ borderTop: "1px solid var(--iris-border)", borderBottom: "none" }}
       >
         <button
           onClick={handleGenerateReport}
@@ -734,7 +734,7 @@ export default function ResultScreen({ token, user, inspectionId, onBack }: Prop
           className="flex-1 rounded-xl font-bold text-sm flex items-center justify-center gap-2 cursor-pointer iris-press font-display"
           style={{
             height: 46,
-            background: "#fff",
+            background: "var(--iris-surface)",
             color: "#dc2626",
             border: "1.5px solid #fecaca",
           }}

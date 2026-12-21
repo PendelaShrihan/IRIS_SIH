@@ -45,26 +45,26 @@ export default function ReportModal({ report, results, user, onClose }: Props) {
 
       <div
         className="rounded-t-[28px] flex flex-col overflow-hidden anim-sheet-up"
-        style={{ background: "#f3f6f8", maxHeight: "94%", boxShadow: "0 -14px 44px rgba(8,22,34,0.28)" }}
+        style={{ background: "var(--iris-bg)", maxHeight: "94%", boxShadow: "0 -14px 44px rgba(8,22,34,0.28)" }}
       >
         <div className="flex justify-center pt-3 pb-1 flex-shrink-0 no-print">
-          <div className="w-10 h-1 rounded-full" style={{ background: "#cbd5e1" }} />
+          <div className="w-10 h-1 rounded-full" style={{ background: "var(--iris-border-strong)" }} />
         </div>
 
         {/* Modal header */}
-        <div className="flex items-center justify-between px-5 py-3 flex-shrink-0 no-print" style={{ borderBottom: "1px solid #e2e8f0" }}>
+        <div className="flex items-center justify-between px-5 py-3 flex-shrink-0 no-print" style={{ borderBottom: "1px solid var(--iris-border)" }}>
           <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ background: "#e0f2f7" }}>
+            <div className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ background: "var(--iris-accent-soft)" }}>
               <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-                <rect x="2" y="1" width="10" height="12" rx="1.5" stroke="#0f5f6e" strokeWidth="1.3" />
-                <path d="M4.5 4.5h5M4.5 7h5M4.5 9.5h3" stroke="#0f5f6e" strokeWidth="1" strokeLinecap="round" />
+                <rect x="2" y="1" width="10" height="12" rx="1.5" stroke="var(--iris-accent)" strokeWidth="1.3" />
+                <path d="M4.5 4.5h5M4.5 7h5M4.5 9.5h3" stroke="var(--iris-accent)" strokeWidth="1" strokeLinecap="round" />
               </svg>
             </div>
             <div>
-              <h3 className="text-sm font-bold" style={{ color: "#0a3d47", fontFamily: "Outfit" }}>
+              <h3 className="text-sm font-bold" style={{ color: "var(--iris-ink-strong)", fontFamily: "Outfit" }}>
                 Official Compliance Report
               </h3>
-              <p className="text-xs font-mono" style={{ color: "#94a3b8" }}>
+              <p className="text-xs font-mono" style={{ color: "var(--iris-ink-subtle)" }}>
                 {report.report_number}
               </p>
             </div>
@@ -72,10 +72,10 @@ export default function ReportModal({ report, results, user, onClose }: Props) {
           <button
             onClick={onClose}
             className="w-8 h-8 rounded-full flex items-center justify-center cursor-pointer"
-            style={{ background: "#e2e8f0" }}
+            style={{ background: "var(--iris-surface-chip)" }}
           >
             <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-              <path d="M2 2l8 8M10 2l-8 8" stroke="#64748b" strokeWidth="1.5" strokeLinecap="round" />
+              <path d="M2 2l8 8M10 2l-8 8" stroke="var(--iris-ink-muted)" strokeWidth="1.5" strokeLinecap="round" />
             </svg>
           </button>
         </div>

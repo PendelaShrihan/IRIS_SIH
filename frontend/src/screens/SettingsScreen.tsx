@@ -3,6 +3,7 @@ import { api, type ActiveRuleSetOut, type CategoryOut, type UserOut } from "@/li
 import { getInitials, type NavTab } from "@/types/navigation";
 import BottomNav from "@/components/BottomNav";
 import StatusBar from "@/components/StatusBar";
+import ThemeSwitcher from "@/components/ThemeSwitcher";
 
 interface Props {
   token: string;
@@ -109,14 +110,14 @@ export default function SettingsScreen({ token, user, onUserUpdated, onNav, acti
     ruleSets.length > 0 ? `${ruleSets[0].rule_set_code} · v${ruleSets[0].version}` : "Loading rules…";
 
   return (
-    <div className="flex flex-col h-full relative" style={{ background: "#f3f6f8" }}>
+    <div className="flex flex-col h-full relative" style={{ background: "var(--iris-bg)" }}>
       <StatusBar />
 
-      <div className="px-5 pt-2.5 pb-3.5 bg-white/75 backdrop-blur-sm" style={{ borderBottom: "1px solid #e2e8f0" }}>
-        <h2 className="text-lg font-bold font-display leading-tight" style={{ color: "#0a3d47" }}>
+      <div className="px-5 pt-2.5 pb-3.5 iris-header">
+        <h2 className="text-lg font-bold font-display leading-tight" style={{ color: "var(--iris-ink-strong)" }}>
           Settings
         </h2>
-        <p className="text-xs mt-0.5" style={{ color: "#64748b" }}>
+        <p className="text-xs mt-0.5" style={{ color: "var(--iris-ink-muted)" }}>
           Account, compliance rules & preferences
         </p>
       </div>
@@ -170,20 +171,30 @@ export default function SettingsScreen({ token, user, onUserUpdated, onNav, acti
           </button>
         </div>
 
+        {/* Appearance / Theme */}
+        <div className="anim-fade-up" style={{ animationDelay: "25ms" }}>
+          <p className="text-[11px] font-bold uppercase tracking-[0.08em] mb-2 px-1" style={{ color: "var(--iris-ink-subtle)" }}>
+            Appearance
+          </p>
+          <div className="rounded-2xl p-3.5 iris-card">
+            <ThemeSwitcher variant="card" />
+          </div>
+        </div>
+
         {/* Account section */}
         <div className="anim-fade-up" style={{ animationDelay: "40ms" }}>
-          <p className="text-[11px] font-bold uppercase tracking-[0.08em] mb-2 px-1" style={{ color: "#94a3b8" }}>
+          <p className="text-[11px] font-bold uppercase tracking-[0.08em] mb-2 px-1" style={{ color: "var(--iris-ink-subtle)" }}>
             Profile & Security
           </p>
           <div className="rounded-2xl overflow-hidden iris-card">
             <button
               onClick={() => setShowProfileEdit(true)}
               className="w-full flex items-center justify-between px-4 py-3.5 text-left cursor-pointer hover:bg-slate-50/80 transition-colors"
-              style={{ borderBottom: "1px solid #f1f5f9" }}
+              style={{ borderBottom: "1px solid var(--iris-divider)" }}
             >
               <div>
-                <p className="text-sm font-semibold" style={{ color: "#0a3d47" }}>Edit Profile & Zone</p>
-                <p className="text-xs mt-0.5" style={{ color: "#64748b" }}>{user.zone || "Set assigned zone"}</p>
+                <p className="text-sm font-semibold" style={{ color: "var(--iris-ink-strong)" }}>Edit Profile & Zone</p>
+                <p className="text-xs mt-0.5" style={{ color: "var(--iris-ink-muted)" }}>{user.zone || "Set assigned zone"}</p>
               </div>
               <ChevronRight />
             </button>
@@ -192,8 +203,8 @@ export default function SettingsScreen({ token, user, onUserUpdated, onNav, acti
               className="w-full flex items-center justify-between px-4 py-3.5 text-left cursor-pointer hover:bg-slate-50/80 transition-colors"
             >
               <div>
-                <p className="text-sm font-semibold" style={{ color: "#0a3d47" }}>Change Password</p>
-                <p className="text-xs mt-0.5" style={{ color: "#64748b" }}>Update account credentials</p>
+                <p className="text-sm font-semibold" style={{ color: "var(--iris-ink-strong)" }}>Change Password</p>
+                <p className="text-xs mt-0.5" style={{ color: "var(--iris-ink-muted)" }}>Update account credentials</p>
               </div>
               <ChevronRight />
             </button>
@@ -202,18 +213,18 @@ export default function SettingsScreen({ token, user, onUserUpdated, onNav, acti
 
         {/* Compliance Rules */}
         <div className="anim-fade-up" style={{ animationDelay: "80ms" }}>
-          <p className="text-[11px] font-bold uppercase tracking-[0.08em] mb-2 px-1" style={{ color: "#94a3b8" }}>
+          <p className="text-[11px] font-bold uppercase tracking-[0.08em] mb-2 px-1" style={{ color: "var(--iris-ink-subtle)" }}>
             Compliance Rules
           </p>
           <div className="rounded-2xl overflow-hidden iris-card">
             <button
               onClick={() => setShowRulesModal(true)}
               className="w-full flex items-center justify-between px-4 py-3.5 text-left cursor-pointer hover:bg-slate-50/80 transition-colors"
-              style={{ borderBottom: "1px solid #f1f5f9" }}
+              style={{ borderBottom: "1px solid var(--iris-divider)" }}
             >
               <div className="min-w-0 pr-2">
-                <p className="text-sm font-semibold" style={{ color: "#0a3d47" }}>Active Rule Set</p>
-                <p className="text-xs truncate font-mono mt-0.5" style={{ color: "#64748b" }}>{activeVersionLabel}</p>
+                <p className="text-sm font-semibold" style={{ color: "var(--iris-ink-strong)" }}>Active Rule Set</p>
+                <p className="text-xs truncate font-mono mt-0.5" style={{ color: "var(--iris-ink-muted)" }}>{activeVersionLabel}</p>
               </div>
               <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold tabular-nums flex-shrink-0" style={{ background: "#dcfce7", color: "#15803d" }}>
                 {ruleSets.reduce((a, r) => a + r.rules.length, 0)} rules
@@ -224,8 +235,8 @@ export default function SettingsScreen({ token, user, onUserUpdated, onNav, acti
               className="w-full flex items-center justify-between px-4 py-3.5 text-left cursor-pointer hover:bg-slate-50/80 transition-colors"
             >
               <div>
-                <p className="text-sm font-semibold" style={{ color: "#0a3d47" }}>Commodity Categories</p>
-                <p className="text-xs mt-0.5 tabular-nums" style={{ color: "#64748b" }}>{categories.length} registered categories</p>
+                <p className="text-sm font-semibold" style={{ color: "var(--iris-ink-strong)" }}>Commodity Categories</p>
+                <p className="text-xs mt-0.5 tabular-nums" style={{ color: "var(--iris-ink-muted)" }}>{categories.length} registered categories</p>
               </div>
               <ChevronRight />
             </button>
@@ -234,7 +245,7 @@ export default function SettingsScreen({ token, user, onUserUpdated, onNav, acti
 
         {/* Preferences */}
         <div className="anim-fade-up" style={{ animationDelay: "120ms" }}>
-          <p className="text-[11px] font-bold uppercase tracking-[0.08em] mb-2 px-1" style={{ color: "#94a3b8" }}>
+          <p className="text-[11px] font-bold uppercase tracking-[0.08em] mb-2 px-1" style={{ color: "var(--iris-ink-subtle)" }}>
             Device Preferences
           </p>
           <div className="rounded-2xl overflow-hidden iris-card">
@@ -247,11 +258,11 @@ export default function SettingsScreen({ token, user, onUserUpdated, onNav, acti
               <div
                 key={item.key}
                 className="flex items-center gap-3 px-4 py-3"
-                style={{ borderBottom: i < arr.length - 1 ? "1px solid #f1f5f9" : "none" }}
+                style={{ borderBottom: i < arr.length - 1 ? "1px solid var(--iris-divider)" : "none" }}
               >
                 <div className="flex-1">
-                  <p className="text-sm font-semibold" style={{ color: "#0a3d47" }}>{item.label}</p>
-                  <p className="text-xs mt-0.5" style={{ color: "#64748b" }}>{item.sub}</p>
+                  <p className="text-sm font-semibold" style={{ color: "var(--iris-ink-strong)" }}>{item.label}</p>
+                  <p className="text-xs mt-0.5" style={{ color: "var(--iris-ink-muted)" }}>{item.sub}</p>
                 </div>
                 <button
                   onClick={() => toggle(item.key)}
@@ -286,7 +297,7 @@ export default function SettingsScreen({ token, user, onUserUpdated, onNav, acti
         <div className="absolute inset-0 flex flex-col z-50 iris-backdrop">
           <div className="flex-1" onClick={() => setShowProfileEdit(false)} />
           <form onSubmit={handleSaveProfile} className="rounded-t-[28px] p-5 flex flex-col gap-3 bg-white anim-sheet-up">
-            <h3 className="font-bold text-base font-display" style={{ color: "#0a3d47" }}>
+            <h3 className="font-bold text-base font-display" style={{ color: "var(--iris-ink-strong)" }}>
               Update Profile
             </h3>
             <input
@@ -296,7 +307,7 @@ export default function SettingsScreen({ token, user, onUserUpdated, onNav, acti
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
               className="p-3 rounded-xl text-sm outline-none iris-input-shell"
-              style={{ background: "#f4f7f9", border: "1.5px solid #e2e8f0", color: "#0a3d47" }}
+              style={{ background: "var(--iris-surface-input)", border: "1.5px solid var(--iris-border)", color: "var(--iris-ink)" }}
             />
             <input
               type="text"
@@ -304,7 +315,7 @@ export default function SettingsScreen({ token, user, onUserUpdated, onNav, acti
               value={zone}
               onChange={(e) => setZone(e.target.value)}
               className="p-3 rounded-xl text-sm outline-none iris-input-shell"
-              style={{ background: "#f4f7f9", border: "1.5px solid #e2e8f0", color: "#0a3d47" }}
+              style={{ background: "var(--iris-surface-input)", border: "1.5px solid var(--iris-border)", color: "var(--iris-ink)" }}
             />
             <button
               type="submit"
@@ -323,7 +334,7 @@ export default function SettingsScreen({ token, user, onUserUpdated, onNav, acti
         <div className="absolute inset-0 flex flex-col z-50 iris-backdrop">
           <div className="flex-1" onClick={() => setShowPasswordModal(false)} />
           <form onSubmit={handleChangePassword} className="rounded-t-[28px] p-5 flex flex-col gap-3 bg-white anim-sheet-up">
-            <h3 className="font-bold text-base font-display" style={{ color: "#0a3d47" }}>
+            <h3 className="font-bold text-base font-display" style={{ color: "var(--iris-ink-strong)" }}>
               Change Password
             </h3>
             <input
@@ -333,7 +344,7 @@ export default function SettingsScreen({ token, user, onUserUpdated, onNav, acti
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
               className="p-3 rounded-xl text-sm outline-none iris-input-shell"
-              style={{ background: "#f4f7f9", border: "1.5px solid #e2e8f0", color: "#0a3d47" }}
+              style={{ background: "var(--iris-surface-input)", border: "1.5px solid var(--iris-border)", color: "var(--iris-ink)" }}
             />
             <input
               type="password"
@@ -343,7 +354,7 @@ export default function SettingsScreen({ token, user, onUserUpdated, onNav, acti
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
               className="p-3 rounded-xl text-sm outline-none iris-input-shell"
-              style={{ background: "#f4f7f9", border: "1.5px solid #e2e8f0", color: "#0a3d47" }}
+              style={{ background: "var(--iris-surface-input)", border: "1.5px solid var(--iris-border)", color: "var(--iris-ink)" }}
             />
             <button
               type="submit"
@@ -363,7 +374,7 @@ export default function SettingsScreen({ token, user, onUserUpdated, onNav, acti
           <div className="flex-1" onClick={() => setShowRulesModal(false)} />
           <div className="rounded-t-[28px] p-5 flex flex-col gap-3 max-h-[80%] overflow-y-auto bg-white anim-sheet-up">
             <div className="flex justify-between items-center">
-              <h3 className="font-bold text-base font-display" style={{ color: "#0a3d47" }}>
+              <h3 className="font-bold text-base font-display" style={{ color: "var(--iris-ink-strong)" }}>
                 Active Statutory Rules
               </h3>
               <button
@@ -375,16 +386,16 @@ export default function SettingsScreen({ token, user, onUserUpdated, onNav, acti
             </div>
             {ruleSets.map((rs) => (
               <div key={rs.id} className="flex flex-col gap-2">
-                <p className="text-xs font-bold font-mono" style={{ color: "#0f5f6e" }}>
+                <p className="text-xs font-bold font-mono" style={{ color: "var(--iris-accent)" }}>
                   {rs.rule_set_name} (v{rs.version})
                 </p>
                 {rs.rules.map((r) => (
-                  <div key={r.rule_code} className="p-3 rounded-xl text-xs" style={{ background: "#f8fafc", border: "1px solid #e2e8f0" }}>
-                    <div className="flex justify-between font-bold font-mono" style={{ color: "#0a3d47" }}>
+                  <div key={r.rule_code} className="p-3 rounded-xl text-xs" style={{ background: "var(--iris-surface-2)", border: "1px solid var(--iris-border)" }}>
+                    <div className="flex justify-between font-bold font-mono" style={{ color: "var(--iris-ink-strong)" }}>
                       <span>{r.rule_code}</span>
                       <span>{r.severity}</span>
                     </div>
-                    <p className="mt-0.5" style={{ color: "#64748b" }}>
+                    <p className="mt-0.5" style={{ color: "var(--iris-ink-muted)" }}>
                       {r.description || `${r.field_name} (${r.primitive})`}
                     </p>
                   </div>
@@ -401,7 +412,7 @@ export default function SettingsScreen({ token, user, onUserUpdated, onNav, acti
           <div className="flex-1" onClick={() => setShowCatsModal(false)} />
           <div className="rounded-t-[28px] p-5 flex flex-col gap-2.5 max-h-[70%] overflow-y-auto bg-white anim-sheet-up">
             <div className="flex justify-between items-center">
-              <h3 className="font-bold text-base font-display" style={{ color: "#0a3d47" }}>
+              <h3 className="font-bold text-base font-display" style={{ color: "var(--iris-ink-strong)" }}>
                 Commodity Categories
               </h3>
               <button
@@ -412,10 +423,10 @@ export default function SettingsScreen({ token, user, onUserUpdated, onNav, acti
               </button>
             </div>
             {categories.map((c) => (
-              <div key={c.id} className="p-3 rounded-xl" style={{ background: "#f8fafc", border: "1px solid #e2e8f0" }}>
-                <p className="text-sm font-bold font-display" style={{ color: "#0a3d47" }}>{c.name}</p>
-                <p className="text-xs font-mono" style={{ color: "#0f5f6e" }}>{c.code}</p>
-                {c.description && <p className="text-xs mt-0.5" style={{ color: "#64748b" }}>{c.description}</p>}
+              <div key={c.id} className="p-3 rounded-xl" style={{ background: "var(--iris-surface-2)", border: "1px solid var(--iris-border)" }}>
+                <p className="text-sm font-bold font-display" style={{ color: "var(--iris-ink-strong)" }}>{c.name}</p>
+                <p className="text-xs font-mono" style={{ color: "var(--iris-accent)" }}>{c.code}</p>
+                {c.description && <p className="text-xs mt-0.5" style={{ color: "var(--iris-ink-muted)" }}>{c.description}</p>}
               </div>
             ))}
           </div>

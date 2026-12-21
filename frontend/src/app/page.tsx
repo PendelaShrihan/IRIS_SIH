@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { api, setUnauthorizedHandler, type AuthSession, type UserOut } from "@/lib/api";
+import { useTheme } from "@/lib/theme";
 import type { AdminTab, NavTab, Screen } from "@/types/navigation";
 import LoginScreen from "@/screens/LoginScreen";
 import ScannerScreen from "@/screens/ScannerScreen";
@@ -113,17 +114,19 @@ export default function HomePage() {
     if (user && user.role !== "CONSUMER") setScreen(tab as Screen);
   };
 
+  const { resolved } = useTheme();
   const isAdminScreen = screen.startsWith("admin.");
+  const isDarkShell = isAdminScreen || resolved === "dark";
 
   return (
     <div className="min-h-dvh flex items-center justify-center p-0 sm:p-6 iris-stage">
       <div
         className="relative overflow-hidden transition-colors duration-300 w-full h-dvh sm:w-[390px] sm:h-[844px] rounded-none sm:rounded-[44px]"
         style={{
-          background: isAdminScreen ? "#0b1721" : "#f3f6f8",
-          border: isAdminScreen ? "1px solid rgba(77,217,240,0.22)" : "1px solid rgba(148,163,184,0.45)",
-          boxShadow: isAdminScreen
-            ? "0 30px 70px -18px rgba(5,16,26,0.65), 0 0 0 6px rgba(15,23,42,0.16), inset 0 1px 0 rgba(255,255,255,0.08)"
+          background: isAdminScreen ? "#0b1721" : "var(--iris-bg)",
+          border: isDarkShell ? "1px solid rgba(77,217,240,0.22)" : "1px solid rgba(148,163,184,0.45)",
+          boxShadow: isDarkShell
+            ? "0 30px 70px -18px rgba(5,16,26,0.65), 0 0 0 6px rgba(15,23,42,0.22), inset 0 1px 0 rgba(255,255,255,0.08)"
             : "0 28px 65px -16px rgba(10,61,71,0.22), 0 0 0 6px rgba(255,255,255,0.55), inset 0 1px 0 rgba(255,255,255,0.9)",
         }}
       >
@@ -140,7 +143,7 @@ export default function HomePage() {
               LM
             </div>
             <div className="flex flex-col items-center gap-1.5">
-              <p className="text-xs font-semibold tracking-tight" style={{ color: "#0a3d47" }}>
+              <p className="text-xs font-semibold tracking-tight" style={{ color: "var(--iris-ink-strong)" }}>
                 Calibrating IRIS Terminal…
               </p>
               <div className="w-28 h-1 rounded-full overflow-hidden bg-slate-200">

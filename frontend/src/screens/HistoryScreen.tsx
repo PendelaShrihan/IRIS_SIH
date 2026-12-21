@@ -59,34 +59,34 @@ export default function HistoryScreen({ token, onNav, activeTab, onOpen }: Props
   }, [load]);
 
   return (
-    <div className="flex flex-col h-full" style={{ background: "#f3f6f8" }}>
+    <div className="flex flex-col h-full" style={{ background: "var(--iris-bg)" }}>
       <StatusBar />
 
-      <div className="px-5 pt-2.5 pb-3.5 bg-white/75 backdrop-blur-sm" style={{ borderBottom: "1px solid #e2e8f0" }}>
+      <div className="px-5 pt-2.5 pb-3.5 iris-header">
         <div className="flex items-center justify-between mb-3">
           <div>
-            <h2 className="text-lg font-bold font-display leading-tight" style={{ color: "#0a3d47" }}>
+            <h2 className="text-lg font-bold font-display leading-tight" style={{ color: "var(--iris-ink-strong)" }}>
               Scan History
             </h2>
-            <p className="text-xs tabular-nums" style={{ color: "#64748b" }}>
+            <p className="text-xs tabular-nums" style={{ color: "var(--iris-ink-muted)" }}>
               {scans.length} inspection records
             </p>
           </div>
           <button
             onClick={load}
             className="w-9 h-9 rounded-xl flex items-center justify-center cursor-pointer iris-press"
-            style={{ background: "rgba(15,95,110,0.09)", border: "1px solid rgba(15,95,110,0.14)" }}
+            style={{ background: "var(--iris-accent-soft)", border: "1px solid var(--iris-accent-border)" }}
             title="Refresh"
             aria-label="Refresh inspections"
           >
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none" className={loading ? "animate-spin" : ""}>
-              <path d="M13.5 8a5.5 5.5 0 11-1.6-3.9L13.5 5.5M13.5 2v3.5H10" stroke="#0f5f6e" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+              <path d="M13.5 8a5.5 5.5 0 11-1.6-3.9L13.5 5.5M13.5 2v3.5H10" stroke="var(--iris-accent)" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </button>
         </div>
 
         {/* Search */}
-        <div className="flex items-center gap-2 px-3 rounded-xl mb-3 iris-input-shell" style={{ background: "#f4f7f9", border: "1.5px solid #e2e8f0", height: 40 }}>
+        <div className="flex items-center gap-2 px-3 rounded-xl mb-3 iris-input-shell" style={{ background: "var(--iris-surface-input)", border: "1.5px solid var(--iris-border)", height: 40 }}>
           <svg width="15" height="15" viewBox="0 0 16 16" fill="none">
             <circle cx="7" cy="7" r="5" stroke="#64748b" strokeWidth="1.4" />
             <path d="M11 11l3 3" stroke="#64748b" strokeWidth="1.4" strokeLinecap="round" />
@@ -97,7 +97,7 @@ export default function HistoryScreen({ token, onNav, activeTab, onOpen }: Props
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="flex-1 text-sm bg-transparent outline-none placeholder:text-slate-400"
-            style={{ color: "#0f172a" }}
+            style={{ color: "var(--iris-ink)" }}
           />
         </div>
 
@@ -118,9 +118,9 @@ export default function HistoryScreen({ token, onNav, activeTab, onOpen }: Props
                 onClick={() => setFilter(f.id)}
                 className="px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap cursor-pointer iris-press"
                 style={{
-                  background: active ? "#0f5f6e" : "#fff",
-                  color: active ? "#fff" : "#475569",
-                  border: `1.5px solid ${active ? "#0f5f6e" : "#cbd5e1"}`,
+                  background: active ? "#0f5f6e" : "var(--iris-surface)",
+                  color: active ? "#fff" : "var(--iris-ink-body)",
+                  border: `1.5px solid ${active ? "#0f5f6e" : "var(--iris-border-strong)"}`,
                 }}
               >
                 {f.label}
@@ -155,10 +155,10 @@ export default function HistoryScreen({ token, onNav, activeTab, onOpen }: Props
           </div>
         ) : scans.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-44 gap-2 text-center iris-card rounded-2xl p-6">
-            <p className="text-sm font-semibold font-display" style={{ color: "#0a3d47" }}>
+            <p className="text-sm font-semibold font-display" style={{ color: "var(--iris-ink-strong)" }}>
               No inspections found
             </p>
-            <p className="text-xs" style={{ color: "#64748b" }}>
+            <p className="text-xs" style={{ color: "var(--iris-ink-muted)" }}>
               Run a multi-frame scan or manual entry from the Scanner tab.
             </p>
           </div>
@@ -172,7 +172,7 @@ export default function HistoryScreen({ token, onNav, activeTab, onOpen }: Props
             return (
               <div key={scan.id} className="anim-fade-up" style={{ animationDelay: `${Math.min(i, 8) * 35}ms` }}>
                 {isNewDate && (
-                  <p className="text-[11px] font-bold uppercase tracking-[0.1em] mb-2 mt-1" style={{ color: "#94a3b8" }}>
+                  <p className="text-[11px] font-bold uppercase tracking-[0.1em] mb-2 mt-1" style={{ color: "var(--iris-ink-subtle)" }}>
                     {lbl}
                   </p>
                 )}
@@ -183,18 +183,18 @@ export default function HistoryScreen({ token, onNav, activeTab, onOpen }: Props
                   <div className="flex items-start gap-3">
                     <div
                       className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 text-[11px] font-bold font-mono"
-                      style={{ background: "rgba(15,95,110,0.08)", color: "#0f5f6e" }}
+                      style={{ background: "var(--iris-accent-soft)", color: "var(--iris-accent)" }}
                     >
                       {scan.source === "MANUAL" ? "MAN" : "IMG"}
                     </div>
                     <div className="flex-1 min-w-0">
-                      <p className="text-sm font-bold truncate font-display" style={{ color: "#0a3d47" }}>
+                      <p className="text-sm font-bold truncate font-display" style={{ color: "var(--iris-ink-strong)" }}>
                         {scan.product_name || `Inspection ${scan.id.slice(0, 8)}`}
                       </p>
-                      <p className="text-xs truncate mt-0.5" style={{ color: "#64748b" }}>
+                      <p className="text-xs truncate mt-0.5" style={{ color: "var(--iris-ink-muted)" }}>
                         {scan.category_id || "Uncategorized"} {scan.barcode ? `· ${scan.barcode}` : ""}
                       </p>
-                      <p className="text-[11px] mt-1 truncate tabular-nums" style={{ color: "#94a3b8" }}>
+                      <p className="text-[11px] mt-1 truncate tabular-nums" style={{ color: "var(--iris-ink-subtle)" }}>
                         {scan.location || "Field Inspection"} · {formatShortTime(scan.created_at)}
                       </p>
                     </div>
@@ -203,7 +203,7 @@ export default function HistoryScreen({ token, onNav, activeTab, onOpen }: Props
                         {cfg.label}
                       </div>
                       {scan.score_pct !== null && (
-                        <span className="text-xs font-bold tabular-nums font-mono" style={{ color: "#475569" }}>
+                        <span className="text-xs font-bold tabular-nums font-mono" style={{ color: "var(--iris-ink-body)" }}>
                           {score}%
                         </span>
                       )}
@@ -211,15 +211,15 @@ export default function HistoryScreen({ token, onNav, activeTab, onOpen }: Props
                   </div>
 
                   <div>
-                    <div className="flex justify-between text-[11px] mb-1 tabular-nums" style={{ color: "#94a3b8" }}>
+                    <div className="flex justify-between text-[11px] mb-1 tabular-nums" style={{ color: "var(--iris-ink-subtle)" }}>
                       <span>
                         {scan.pass_count} passed · {scan.fail_count} failed
                       </span>
-                      <span className="font-mono" style={{ color: "#64748b" }}>
+                      <span className="font-mono" style={{ color: "var(--iris-ink-muted)" }}>
                         {scan.id.slice(0, 8)}
                       </span>
                     </div>
-                    <div className="h-1.5 rounded-full overflow-hidden" style={{ background: "#eef2f6" }}>
+                    <div className="h-1.5 rounded-full overflow-hidden" style={{ background: "var(--iris-track)" }}>
                       <div
                         className="h-full rounded-full transition-all duration-500"
                         style={{

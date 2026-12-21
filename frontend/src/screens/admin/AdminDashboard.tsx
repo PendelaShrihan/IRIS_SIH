@@ -11,6 +11,7 @@ import { formatShortTime, getInitials, type AdminTab } from "@/types/navigation"
 import AdminNav from "@/components/AdminNav";
 import NotificationsPanel, { type NotifItem } from "@/components/NotificationsPanel";
 import StatusBar from "@/components/StatusBar";
+import ThemeSwitcher from "@/components/ThemeSwitcher";
 
 interface Props {
   token: string;
@@ -92,16 +93,19 @@ export default function AdminDashboard({ token, user, onNav, activeTab, onLogout
 
       {/* Header */}
       <div className="px-5 pt-2 pb-4" style={{ borderBottom: "1px solid rgba(255,255,255,0.07)" }}>
+        <div className="flex items-center justify-between mb-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="px-2 py-0.5 rounded-full text-xs font-bold flex-shrink-0" style={{ background: "#b45309", color: "#fef3c7" }}>
+              {user.role}
+            </div>
+            <span className="text-xs truncate" style={{ color: "rgba(255,255,255,0.45)" }}>
+              {user.full_name}
+            </span>
+          </div>
+          <ThemeSwitcher variant="pill" forceDarkSurface />
+        </div>
         <div className="flex items-center justify-between">
           <div className="min-w-0">
-            <div className="flex items-center gap-2 mb-1">
-              <div className="px-2 py-0.5 rounded-full text-xs font-bold" style={{ background: "#b45309", color: "#fef3c7" }}>
-                {user.role}
-              </div>
-              <span className="text-xs truncate" style={{ color: "rgba(255,255,255,0.45)" }}>
-                {user.full_name}
-              </span>
-            </div>
             <h2 className="text-lg font-bold text-white" style={{ fontFamily: "Outfit" }}>
               Admin Dashboard
             </h2>

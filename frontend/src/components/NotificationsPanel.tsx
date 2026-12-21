@@ -44,12 +44,12 @@ export default function NotificationsPanel({ isAdmin, items, onClose }: Props) {
     setNotifs((prev) => prev.filter((n) => n.id !== id));
   }
 
-  const bg = isAdmin ? "#0d1b26" : "#fff";
-  const border = isAdmin ? "rgba(255,255,255,0.07)" : "#e2e8f0";
-  const textPrimary = isAdmin ? "#fff" : "#0a3d47";
-  const textSub = isAdmin ? "rgba(255,255,255,0.45)" : "#64748b";
-  const cardBg = isAdmin ? "rgba(255,255,255,0.04)" : "#f8fafc";
-  const cardBorder = isAdmin ? "rgba(255,255,255,0.07)" : "#e2e8f0";
+  const bg = isAdmin ? "#0d1b26" : "var(--iris-surface)";
+  const border = isAdmin ? "rgba(255,255,255,0.07)" : "var(--iris-border)";
+  const textPrimary = isAdmin ? "#fff" : "var(--iris-ink-strong)";
+  const textSub = isAdmin ? "rgba(255,255,255,0.45)" : "var(--iris-ink-muted)";
+  const cardBg = isAdmin ? "rgba(255,255,255,0.04)" : "var(--iris-surface-2)";
+  const cardBorder = isAdmin ? "rgba(255,255,255,0.07)" : "var(--iris-border)";
 
   return (
     <div className="absolute inset-0 flex flex-col iris-backdrop" style={{ zIndex: 60 }}>

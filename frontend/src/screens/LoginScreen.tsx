@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { api, type AuthSession } from "@/lib/api";
 import StatusBar from "@/components/StatusBar";
+import ThemeSwitcher from "@/components/ThemeSwitcher";
 
 interface Props {
   onLoginSuccess: (session: AuthSession) => void;
@@ -34,12 +35,17 @@ export default function LoginScreen({ onLoginSuccess, onOpenConsumer }: Props) {
   const ready = Boolean(email.trim() && password);
 
   return (
-    <div className="flex flex-col h-full" style={{ background: "#f3f6f8" }}>
+    <div className="flex flex-col h-full" style={{ background: "var(--iris-bg)" }}>
       <StatusBar />
 
+      {/* Theme Mode Bar */}
+      <div className="flex justify-end px-5 pt-2">
+        <ThemeSwitcher variant="pill" />
+      </div>
+
       {/* Brand Hero */}
-      <div className="flex flex-col items-center pt-7 pb-5 px-8 anim-fade-up">
-        <div className="relative mb-4">
+      <div className="flex flex-col items-center pt-3 pb-4 px-8 anim-fade-up">
+        <div className="relative mb-3.5">
           <div
             className="w-20 h-20 rounded-[22px] flex items-center justify-center relative overflow-hidden"
             style={{
@@ -51,7 +57,7 @@ export default function LoginScreen({ onLoginSuccess, onOpenConsumer }: Props) {
           </div>
           <div
             className="absolute -bottom-1.5 -right-1.5 w-7 h-7 rounded-full flex items-center justify-center shadow-sm"
-            style={{ background: "#16a34a", border: "2.5px solid #f3f6f8" }}
+            style={{ background: "#16a34a", border: "2.5px solid var(--iris-bg)" }}
           >
             <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
               <path d="M2.2 6.2l2.3 2.3L9.8 3" stroke="#fff" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
@@ -59,21 +65,21 @@ export default function LoginScreen({ onLoginSuccess, onOpenConsumer }: Props) {
           </div>
         </div>
 
-        <h1 className="text-[26px] font-bold tracking-tight leading-tight" style={{ color: "#0a3d47" }}>
+        <h1 className="text-[26px] font-bold tracking-tight leading-tight" style={{ color: "var(--iris-ink-strong)" }}>
           LegalMetro
         </h1>
-        <p className="text-[11px] font-semibold uppercase tracking-[0.16em] mt-0.5" style={{ color: "#64748b" }}>
+        <p className="text-[11px] font-semibold uppercase tracking-[0.16em] mt-0.5" style={{ color: "var(--iris-ink-muted)" }}>
           IRIS Compliance Platform
         </p>
         <div
           className="mt-2.5 px-3 py-1 rounded-full text-[11px] font-semibold tracking-tight flex items-center gap-1.5"
           style={{
-            background: "rgba(15,95,110,0.09)",
-            color: "#0f5f6e",
-            border: "1px solid rgba(15,95,110,0.16)",
+            background: "var(--iris-accent-soft)",
+            color: "var(--iris-accent)",
+            border: "1px solid var(--iris-accent-border)",
           }}
         >
-          <span className="w-1.5 h-1.5 rounded-full bg-[#0f5f6e]" />
+          <span className="w-1.5 h-1.5 rounded-full bg-current" />
           Ministry of Consumer Affairs · GoI
         </div>
       </div>
@@ -85,10 +91,10 @@ export default function LoginScreen({ onLoginSuccess, onOpenConsumer }: Props) {
         style={{ animationDelay: "60ms" }}
       >
         <div>
-          <h2 className="text-lg font-bold leading-snug" style={{ color: "#0a3d47" }}>
+          <h2 className="text-lg font-bold leading-snug" style={{ color: "var(--iris-ink-strong)" }}>
             Officer Sign In
           </h2>
-          <p className="text-xs mt-0.5" style={{ color: "#64748b" }}>
+          <p className="text-xs mt-0.5" style={{ color: "var(--iris-ink-muted)" }}>
             Authenticate with your registered IRIS credentials
           </p>
         </div>
@@ -113,14 +119,14 @@ export default function LoginScreen({ onLoginSuccess, onOpenConsumer }: Props) {
 
         {/* Email */}
         <div className="flex flex-col gap-1.5">
-          <label className="text-[11px] font-semibold uppercase tracking-[0.08em]" style={{ color: "#64748b" }}>
+          <label className="text-[11px] font-semibold uppercase tracking-[0.08em]" style={{ color: "var(--iris-ink-muted)" }}>
             Official Email
           </label>
           <div
             className="flex items-center gap-3 px-3.5 rounded-xl iris-input-shell"
             style={{
-              background: "#f4f7f9",
-              border: `1.5px solid ${email ? "#0f5f6e" : "#e2e8f0"}`,
+              background: "var(--iris-surface-input)",
+              border: `1.5px solid ${email ? "#0f5f6e" : "var(--iris-border)"}`,
               height: 46,
             }}
           >
@@ -135,21 +141,21 @@ export default function LoginScreen({ onLoginSuccess, onOpenConsumer }: Props) {
               onChange={(e) => setEmail(e.target.value)}
               required
               className="flex-1 bg-transparent text-sm outline-none placeholder:text-slate-400"
-              style={{ color: "#0f172a" }}
+              style={{ color: "var(--iris-ink)" }}
             />
           </div>
         </div>
 
         {/* Password */}
         <div className="flex flex-col gap-1.5">
-          <label className="text-[11px] font-semibold uppercase tracking-[0.08em]" style={{ color: "#64748b" }}>
+          <label className="text-[11px] font-semibold uppercase tracking-[0.08em]" style={{ color: "var(--iris-ink-muted)" }}>
             Password
           </label>
           <div
             className="flex items-center gap-3 px-3.5 rounded-xl iris-input-shell"
             style={{
-              background: "#f4f7f9",
-              border: `1.5px solid ${password ? "#0f5f6e" : "#e2e8f0"}`,
+              background: "var(--iris-surface-input)",
+              border: `1.5px solid ${password ? "#0f5f6e" : "var(--iris-border)"}`,
               height: 46,
             }}
           >
@@ -165,7 +171,7 @@ export default function LoginScreen({ onLoginSuccess, onOpenConsumer }: Props) {
               onChange={(e) => setPassword(e.target.value)}
               required
               className="flex-1 bg-transparent text-sm outline-none placeholder:text-slate-400"
-              style={{ color: "#0f172a" }}
+              style={{ color: "var(--iris-ink)" }}
             />
             <button
               type="button"
@@ -188,14 +194,14 @@ export default function LoginScreen({ onLoginSuccess, onOpenConsumer }: Props) {
             </button>
           </div>
           <div className="flex items-center justify-between pt-0.5">
-            <span className="text-[11px] font-mono tabular-nums" style={{ color: "#94a3b8" }}>
+            <span className="text-[11px] font-mono tabular-nums" style={{ color: "var(--iris-ink-subtle)" }}>
               JWT · 120m TTL
             </span>
             <button
               type="button"
               onClick={() => setInfoMsg("Contact your IRIS Administrator to reset your account password.")}
               className="text-xs font-semibold cursor-pointer hover:underline"
-              style={{ color: "#0f5f6e" }}
+              style={{ color: "var(--iris-accent)" }}
             >
               Forgot password?
             </button>
@@ -209,8 +215,8 @@ export default function LoginScreen({ onLoginSuccess, onOpenConsumer }: Props) {
           className="w-full rounded-xl font-bold text-sm flex items-center justify-center gap-2 cursor-pointer iris-press font-display"
           style={{
             height: 46,
-            background: ready ? "linear-gradient(135deg, #0f5f6e 0%, #1a7f92 100%)" : "#e2e8f0",
-            color: ready ? "#fff" : "#94a3b8",
+            background: ready ? "linear-gradient(135deg, #0f5f6e 0%, #1a7f92 100%)" : "var(--iris-surface-chip)",
+            color: ready ? "#fff" : "var(--iris-ink-subtle)",
             letterSpacing: "0.01em",
             boxShadow: ready ? "0 10px 22px -8px rgba(15,95,110,0.55)" : "none",
           }}
@@ -232,11 +238,11 @@ export default function LoginScreen({ onLoginSuccess, onOpenConsumer }: Props) {
 
         {/* Divider */}
         <div className="flex items-center gap-3">
-          <div className="flex-1 h-px" style={{ background: "#e2e8f0" }} />
-          <span className="text-[11px] font-medium uppercase tracking-wider" style={{ color: "#94a3b8" }}>
+          <div className="flex-1 h-px" style={{ background: "var(--iris-border)" }} />
+          <span className="text-[11px] font-medium uppercase tracking-wider" style={{ color: "var(--iris-ink-subtle)" }}>
             or
           </span>
-          <div className="flex-1 h-px" style={{ background: "#e2e8f0" }} />
+          <div className="flex-1 h-px" style={{ background: "var(--iris-border)" }} />
         </div>
 
         {/* Consumer Quick Verification */}
@@ -246,19 +252,19 @@ export default function LoginScreen({ onLoginSuccess, onOpenConsumer }: Props) {
           className="w-full rounded-xl flex items-center justify-center gap-2 font-semibold text-sm cursor-pointer iris-press font-display"
           style={{
             height: 44,
-            border: "1.5px solid #cbd5e1",
-            background: "#f8fafc",
-            color: "#0a3d47",
+            border: "1.5px solid var(--iris-border-strong)",
+            background: "var(--iris-surface-2)",
+            color: "var(--iris-ink-strong)",
           }}
         >
           <svg width="16" height="16" viewBox="0 0 18 18" fill="none">
-            <rect x="2.5" y="3" width="13" height="12" rx="2" stroke="#0f5f6e" strokeWidth="1.4" />
-            <path d="M6 9l2 2 4-4" stroke="#0f5f6e" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+            <rect x="2.5" y="3" width="13" height="12" rx="2" stroke="var(--iris-accent)" strokeWidth="1.4" />
+            <path d="M6 9l2 2 4-4" stroke="var(--iris-accent)" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
           Consumer Quick Verification
         </button>
 
-        <p className="text-center text-[11px] mt-auto pt-1 font-mono" style={{ color: "#94a3b8" }}>
+        <p className="text-center text-[11px] mt-auto pt-1 font-mono" style={{ color: "var(--iris-ink-subtle)" }}>
           IRIS ENGINE · LMPC RULES 2011
         </p>
       </form>

@@ -21,6 +21,58 @@
   --color-border: #e2e8f0;
 }
 
+:root {
+  color-scheme: light;
+  --iris-stage-bg: #dce4eb;
+  --iris-bg: #f3f6f8;
+  --iris-bg-alt: #f4f6f8;
+  --iris-header-bg: rgba(255, 255, 255, 0.78);
+  --iris-nav-bg: rgba(255, 255, 255, 0.92);
+  --iris-surface: #ffffff;
+  --iris-surface-2: #f8fafc;
+  --iris-surface-input: #f4f7f9;
+  --iris-surface-chip: #e2e8f0;
+  --iris-track: #eef2f6;
+  --iris-border: #e2e8f0;
+  --iris-border-strong: #cbd5e1;
+  --iris-divider: #f1f5f9;
+  --iris-ink-strong: #0a3d47;
+  --iris-ink: #0f172a;
+  --iris-ink-body: #475569;
+  --iris-ink-muted: #64748b;
+  --iris-ink-subtle: #94a3b8;
+  --iris-accent: #0f5f6e;
+  --iris-accent-bright: #1a7f92;
+  --iris-accent-soft: rgba(15, 95, 110, 0.09);
+  --iris-accent-border: rgba(15, 95, 110, 0.16);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --iris-stage-bg: #07111a;
+  --iris-bg: #0b1721;
+  --iris-bg-alt: #0b1721;
+  --iris-header-bg: rgba(13, 27, 38, 0.88);
+  --iris-nav-bg: rgba(9, 24, 34, 0.95);
+  --iris-surface: #122332;
+  --iris-surface-2: #162b3d;
+  --iris-surface-input: #0f1f2d;
+  --iris-surface-chip: rgba(148, 163, 184, 0.16);
+  --iris-track: rgba(148, 163, 184, 0.16);
+  --iris-border: rgba(148, 163, 184, 0.18);
+  --iris-border-strong: rgba(148, 163, 184, 0.28);
+  --iris-divider: rgba(148, 163, 184, 0.12);
+  --iris-ink-strong: #e6f4f8;
+  --iris-ink: #f1f5f9;
+  --iris-ink-body: #cbd5e1;
+  --iris-ink-muted: #94a3b8;
+  --iris-ink-subtle: #64748b;
+  --iris-accent: #22b8cf;
+  --iris-accent-bright: #4dd9f0;
+  --iris-accent-soft: rgba(77, 217, 240, 0.12);
+  --iris-accent-border: rgba(77, 217, 240, 0.22);
+}
+
 * {
   box-sizing: border-box;
   -webkit-tap-highlight-color: transparent;
@@ -28,11 +80,12 @@
 
 body {
   font-family: var(--font-body);
-  background: #dce4eb;
-  color: #0f172a;
+  background: var(--iris-stage-bg);
+  color: var(--iris-ink);
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  transition: background-color 220ms ease, color 220ms ease;
 }
 
 h1, h2, h3, h4, .font-display {
@@ -54,7 +107,7 @@ h1, h2, h3, h4, .font-display {
 
 /* Precision Desktop Backdrop */
 .iris-stage {
-  background-color: #dce4eb;
+  background-color: var(--iris-stage-bg);
   background-image:
     radial-gradient(at 15% 18%, rgba(26, 127, 146, 0.16) 0px, transparent 52%),
     radial-gradient(at 85% 82%, rgba(10, 61, 71, 0.14) 0px, transparent 50%),
@@ -63,16 +116,33 @@ h1, h2, h3, h4, .font-display {
   background-size: 100% 100%, 100% 100%, 28px 28px, 28px 28px;
 }
 
+:root[data-theme="dark"] .iris-stage {
+  background-image:
+    radial-gradient(at 15% 18%, rgba(34, 184, 207, 0.14) 0px, transparent 52%),
+    radial-gradient(at 85% 82%, rgba(15, 95, 110, 0.18) 0px, transparent 50%),
+    linear-gradient(to right, rgba(77, 217, 240, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(77, 217, 240, 0.04) 1px, transparent 1px);
+}
+
 /* Card & Surface Primitives */
 .iris-card {
-  background: #ffffff;
+  background: var(--iris-surface);
   border: 1px solid rgba(203, 213, 225, 0.72);
   box-shadow:
     0 1px 2px rgba(10, 61, 71, 0.04),
     0 8px 20px -10px rgba(10, 61, 71, 0.09);
   transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
     box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 180ms ease;
+    border-color 180ms ease,
+    background-color 200ms ease;
+}
+
+:root[data-theme="dark"] .iris-card {
+  border-color: rgba(148, 163, 184, 0.16);
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.25),
+    0 10px 24px -10px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.04);
 }
 
 .iris-card-hover:hover {
@@ -81,6 +151,54 @@ h1, h2, h3, h4, .font-display {
   box-shadow:
     0 2px 4px rgba(10, 61, 71, 0.05),
     0 12px 24px -10px rgba(15, 95, 110, 0.14);
+}
+
+:root[data-theme="dark"] .iris-card-hover:hover {
+  border-color: rgba(77, 217, 240, 0.3);
+  box-shadow:
+    0 4px 12px rgba(0, 0, 0, 0.35),
+    0 14px 28px -12px rgba(34, 184, 207, 0.22);
+}
+
+.iris-header {
+  background: var(--iris-header-bg);
+  border-bottom: 1px solid var(--iris-border);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+:root[data-theme="dark"] .bg-white,
+:root[data-theme="dark"] .bg-white\/95,
+:root[data-theme="dark"] .bg-white\/90,
+:root[data-theme="dark"] .bg-white\/80,
+:root[data-theme="dark"] .bg-white\/75 {
+  background-color: var(--iris-surface) !important;
+}
+
+:root[data-theme="dark"] .bg-slate-50,
+:root[data-theme="dark"] .bg-slate-100 {
+  background-color: var(--iris-surface-2) !important;
+  color: var(--iris-ink-body);
+}
+
+:root[data-theme="dark"] .hover\:bg-slate-50\/80:hover {
+  background-color: rgba(255, 255, 255, 0.04) !important;
+}
+
+:root[data-theme="dark"] .iris-input-shell:focus-within {
+  border-color: #22b8cf !important;
+  box-shadow: 0 0 0 3px rgba(34, 184, 207, 0.16);
+  background-color: #13283a !important;
+}
+
+:root[data-theme="dark"] .iris-skeleton {
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.05) 25%,
+    rgba(255, 255, 255, 0.11) 50%,
+    rgba(255, 255, 255, 0.05) 75%
+  );
+  background-size: 200% 100%;
 }
 
 .iris-card-dark {

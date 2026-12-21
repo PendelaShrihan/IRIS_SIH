@@ -82,41 +82,41 @@ export default function ManualEntryModal({ token, onClose, onCreated }: Props) {
     <div className="absolute inset-0 flex flex-col iris-backdrop" style={{ zIndex: 50 }}>
       <div className="flex-1" onClick={onClose} />
 
-      <div className="rounded-t-[28px] flex flex-col overflow-hidden anim-sheet-up" style={{ background: "#f3f6f8", maxHeight: "88%", boxShadow: "0 -16px 40px rgba(8,22,34,0.28)" }}>
+      <div className="rounded-t-[28px] flex flex-col overflow-hidden anim-sheet-up" style={{ background: "var(--iris-bg)", maxHeight: "88%", boxShadow: "0 -16px 40px rgba(8,22,34,0.28)" }}>
         <div className="flex justify-center pt-3 pb-1">
-          <div className="w-10 h-1 rounded-full" style={{ background: "#cbd5e1" }} />
+          <div className="w-10 h-1 rounded-full" style={{ background: "var(--iris-border-strong)" }} />
         </div>
 
-        <div className="flex items-center justify-between px-5 py-3" style={{ borderBottom: "1px solid #e2e8f0" }}>
+        <div className="flex items-center justify-between px-5 py-3" style={{ borderBottom: "1px solid var(--iris-border)" }}>
           <div>
-            <h3 className="font-bold text-base" style={{ color: "#0a3d47", fontFamily: "Outfit" }}>
+            <h3 className="font-bold text-base" style={{ color: "var(--iris-ink-strong)", fontFamily: "Outfit" }}>
               Manual Entry
             </h3>
-            <p className="text-xs" style={{ color: "#94a3b8" }}>
+            <p className="text-xs" style={{ color: "var(--iris-ink-subtle)" }}>
               Evaluated directly via LMPC rule engine
             </p>
           </div>
           <button
             onClick={onClose}
             className="w-8 h-8 rounded-full flex items-center justify-center cursor-pointer"
-            style={{ background: "#e2e8f0" }}
+            style={{ background: "var(--iris-surface-chip)" }}
           >
             <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-              <path d="M3 3l8 8M11 3l-8 8" stroke="#64748b" strokeWidth="1.5" strokeLinecap="round" />
+              <path d="M3 3l8 8M11 3l-8 8" stroke="var(--iris-ink-muted)" strokeWidth="1.5" strokeLinecap="round" />
             </svg>
           </button>
         </div>
 
         <div className="px-5 pt-3">
           <div className="flex items-center justify-between mb-1">
-            <span className="text-xs font-medium" style={{ color: "#64748b" }}>
+            <span className="text-xs font-medium" style={{ color: "var(--iris-ink-muted)" }}>
               {filled} of {labelKeys.length} label fields filled
             </span>
-            <span className="text-xs font-bold" style={{ color: "#0f5f6e" }}>
+            <span className="text-xs font-bold" style={{ color: "var(--iris-accent)" }}>
               {Math.round((filled / labelKeys.length) * 100)}%
             </span>
           </div>
-          <div className="h-1.5 rounded-full" style={{ background: "#e2e8f0" }}>
+          <div className="h-1.5 rounded-full" style={{ background: "var(--iris-surface-chip)" }}>
             <div
               className="h-full rounded-full"
               style={{
@@ -140,14 +140,14 @@ export default function ManualEntryModal({ token, onClose, onCreated }: Props) {
 
           {FIELDS.map((field) => (
             <div key={field.id} className="flex flex-col gap-1">
-              <label className="text-xs font-semibold uppercase tracking-wider" style={{ color: "#64748b" }}>
+              <label className="text-xs font-semibold uppercase tracking-wider" style={{ color: "var(--iris-ink-muted)" }}>
                 {field.label}
               </label>
               <div
                 className="flex items-center px-3.5 rounded-xl iris-input-shell"
                 style={{
-                  background: "#fff",
-                  border: `1.5px solid ${values[field.id] ? "#0f5f6e" : "#e2e8f0"}`,
+                  background: "var(--iris-surface)",
+                  border: `1.5px solid ${values[field.id] ? "#0f5f6e" : "var(--iris-border)"}`,
                   height: 44,
                 }}
               >
@@ -157,7 +157,7 @@ export default function ManualEntryModal({ token, onClose, onCreated }: Props) {
                   value={values[field.id] || ""}
                   onChange={(e) => setValues((v) => ({ ...v, [field.id]: e.target.value }))}
                   className="flex-1 bg-transparent text-sm outline-none placeholder:text-slate-400"
-                  style={{ color: "#0f172a" }}
+                  style={{ color: "var(--iris-ink)" }}
                 />
                 {values[field.id]?.trim() && (
                   <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
@@ -170,12 +170,12 @@ export default function ManualEntryModal({ token, onClose, onCreated }: Props) {
           ))}
 
           <div className="flex flex-col gap-1">
-            <label className="text-xs font-semibold uppercase tracking-wider" style={{ color: "#64748b" }}>
+            <label className="text-xs font-semibold uppercase tracking-wider" style={{ color: "var(--iris-ink-muted)" }}>
               PDP Area (cm²) (Optional)
             </label>
             <div
-              className="flex items-center px-4 rounded-xl"
-              style={{ background: "#fff", border: "1.5px solid #e2e8f0", height: 44 }}
+              className="flex items-center px-4 rounded-xl iris-input-shell"
+              style={{ background: "var(--iris-surface)", border: "1.5px solid var(--iris-border)", height: 44 }}
             >
               <input
                 type="number"
@@ -184,14 +184,14 @@ export default function ManualEntryModal({ token, onClose, onCreated }: Props) {
                 value={pdpArea}
                 onChange={(e) => setPdpArea(e.target.value)}
                 className="flex-1 bg-transparent text-sm outline-none"
-                style={{ color: "#1a1a2e", fontFamily: "Inter" }}
+                style={{ color: "var(--iris-ink)", fontFamily: "Inter" }}
               />
             </div>
           </div>
 
           {/* Category picker from backend */}
           <div className="flex flex-col gap-1">
-            <label className="text-xs font-semibold uppercase tracking-wider" style={{ color: "#64748b" }}>
+            <label className="text-xs font-semibold uppercase tracking-wider" style={{ color: "var(--iris-ink-muted)" }}>
               Product Category (Optional — auto-detected if blank)
             </label>
             <div className="flex flex-wrap gap-2">
@@ -202,9 +202,9 @@ export default function ManualEntryModal({ token, onClose, onCreated }: Props) {
                   onClick={() => setCategoryId((prev) => (prev === cat.id ? "" : cat.id))}
                   className="px-3 py-1.5 rounded-full text-xs font-semibold cursor-pointer iris-press"
                   style={{
-                    background: categoryId === cat.id ? "#0f5f6e" : "#fff",
-                    color: categoryId === cat.id ? "#fff" : "#475569",
-                    border: `1.5px solid ${categoryId === cat.id ? "#0f5f6e" : "#cbd5e1"}`,
+                    background: categoryId === cat.id ? "#0f5f6e" : "var(--iris-surface)",
+                    color: categoryId === cat.id ? "#fff" : "var(--iris-ink-body)",
+                    border: `1.5px solid ${categoryId === cat.id ? "#0f5f6e" : "var(--iris-border-strong)"}`,
                   }}
                 >
                   {cat.name}
@@ -216,15 +216,15 @@ export default function ManualEntryModal({ token, onClose, onCreated }: Props) {
           <div className="h-2" />
         </div>
 
-        <div className="px-5 pb-6 pt-3 bg-white/95 backdrop-blur-sm" style={{ borderTop: "1px solid #e2e8f0" }}>
+        <div className="px-5 pb-6 pt-3 iris-header" style={{ borderTop: "1px solid var(--iris-border)", borderBottom: "none" }}>
           <button
             onClick={handleSubmit}
             disabled={filled < 2 || submitting}
             className="w-full rounded-xl font-bold text-sm flex items-center justify-center gap-2 cursor-pointer iris-press font-display"
             style={{
               height: 46,
-              background: filled >= 2 ? "linear-gradient(135deg,#0f5f6e,#1a7f92)" : "#e2e8f0",
-              color: filled >= 2 ? "#fff" : "#94a3b8",
+              background: filled >= 2 ? "linear-gradient(135deg,#0f5f6e,#1a7f92)" : "var(--iris-surface-chip)",
+              color: filled >= 2 ? "#fff" : "var(--iris-ink-subtle)",
               boxShadow: filled >= 2 ? "0 8px 18px -6px rgba(15,95,110,0.45)" : "none",
             }}
           >

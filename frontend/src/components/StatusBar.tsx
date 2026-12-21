@@ -1,8 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useTheme } from "@/lib/theme";
 
-export default function StatusBar({ dark = false }: { dark?: boolean }) {
+export default function StatusBar({ dark }: { dark?: boolean }) {
+  const { resolved } = useTheme();
+  const isDark = dark ?? resolved === "dark";
   const [timeStr, setTimeStr] = useState("09:41");
   const [isNativeShell, setIsNativeShell] = useState(false);
 
@@ -31,7 +34,7 @@ export default function StatusBar({ dark = false }: { dark?: boolean }) {
     );
   }
 
-  const fg = dark ? "rgba(255,255,255,0.68)" : "#0f172a";
+  const fg = isDark ? "rgba(255,255,255,0.68)" : "#0f172a";
 
   return (
     <>
@@ -49,12 +52,12 @@ export default function StatusBar({ dark = false }: { dark?: boolean }) {
           </span>
           <span
             className="w-1.5 h-1.5 rounded-full"
-            style={{ background: dark ? "#4dd9f0" : "#16a34a", opacity: 0.85 }}
+            style={{ background: isDark ? "#4dd9f0" : "#16a34a", opacity: 0.85 }}
             title="IRIS Node Connected"
           />
         </div>
-        <div className={`flex gap-1.5 items-center ${dark ? "opacity-70" : "opacity-85"}`}>
-          <svg width="15" height="11" viewBox="0 0 16 12" fill={dark ? "white" : "#0f172a"}>
+        <div className={`flex gap-1.5 items-center ${isDark ? "opacity-70" : "opacity-85"}`}>
+          <svg width="15" height="11" viewBox="0 0 16 12" fill={isDark ? "white" : "#0f172a"}>
             <rect x="0" y="8" width="2.4" height="4" rx="0.6" />
             <rect x="4" y="5" width="2.4" height="7" rx="0.6" />
             <rect x="8" y="2" width="2.4" height="10" rx="0.6" />

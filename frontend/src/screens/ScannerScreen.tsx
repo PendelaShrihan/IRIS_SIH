@@ -11,6 +11,7 @@ import BottomNav from "@/components/BottomNav";
 import ManualEntryModal from "@/components/ManualEntryModal";
 import NotificationsPanel, { type NotifItem } from "@/components/NotificationsPanel";
 import StatusBar from "@/components/StatusBar";
+import ThemeSwitcher from "@/components/ThemeSwitcher";
 
 interface Props {
   token: string;
@@ -150,16 +151,16 @@ export default function ScannerScreen({ token, user, onScanComplete, onNav, acti
   }
 
   return (
-    <div className="flex flex-col h-full relative" style={{ background: "#f4f6f8" }}>
+    <div className="flex flex-col h-full relative" style={{ background: "var(--iris-bg)" }}>
       <StatusBar />
 
       {/* Header */}
-      <div className="flex items-center justify-between px-5 py-3 bg-white/75 backdrop-blur-sm" style={{ borderBottom: "1px solid #e2e8f0" }}>
+      <div className="flex items-center justify-between px-5 py-3 iris-header">
         <div className="min-w-0">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.06em]" style={{ color: "#64748b" }}>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.06em]" style={{ color: "var(--iris-ink-muted)" }}>
             {user.role} · {user.zone || "Field Zone"}
           </p>
-          <h2 className="text-base font-bold truncate font-display mt-0.5" style={{ color: "#0a3d47" }}>
+          <h2 className="text-base font-bold truncate font-display mt-0.5" style={{ color: "var(--iris-ink-strong)" }}>
             {user.full_name}
           </h2>
         </div>
@@ -167,17 +168,17 @@ export default function ScannerScreen({ token, user, onScanComplete, onNav, acti
           <button
             onClick={() => setShowNotifs(true)}
             className="relative w-9 h-9 rounded-xl flex items-center justify-center cursor-pointer iris-press"
-            style={{ background: "rgba(15,95,110,0.09)", border: "1px solid rgba(15,95,110,0.14)" }}
+            style={{ background: "var(--iris-accent-soft)", border: "1px solid var(--iris-accent-border)" }}
             aria-label="Open notifications"
           >
             <svg width="17" height="17" viewBox="0 0 18 18" fill="none">
-              <path d="M9 2a5 5 0 015 5v3l2 2H2l2-2V7a5 5 0 015-5z" stroke="#0f5f6e" strokeWidth="1.4" />
-              <path d="M7.5 14a1.5 1.5 0 003 0" stroke="#0f5f6e" strokeWidth="1.4" strokeLinecap="round" />
+              <path d="M9 2a5 5 0 015 5v3l2 2H2l2-2V7a5 5 0 015-5z" stroke="var(--iris-accent)" strokeWidth="1.4" />
+              <path d="M7.5 14a1.5 1.5 0 003 0" stroke="var(--iris-accent)" strokeWidth="1.4" strokeLinecap="round" />
             </svg>
             {notifications.length > 0 && (
               <div
                 className="absolute -top-1 -right-1 w-4 h-4 rounded-full flex items-center justify-center text-white font-bold tabular-nums"
-                style={{ background: "#dc2626", fontSize: 9, boxShadow: "0 0 0 2px #f3f6f8" }}
+                style={{ background: "#dc2626", fontSize: 9, boxShadow: "0 0 0 2px var(--iris-bg)" }}
               >
                 {notifications.length}
               </div>
@@ -197,16 +198,24 @@ export default function ScannerScreen({ token, user, onScanComplete, onNav, acti
             </div>
             <div
               className="absolute -top-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2"
-              style={{ background: "#16a34a", borderColor: "#f3f6f8" }}
+              style={{ background: "#16a34a", borderColor: "var(--iris-bg)" }}
             />
           </div>
         </div>
       </div>
 
+      {/* Theme Mode Strip + Quick Stats */}
+      <div className="flex items-center justify-between px-5 pt-2.5">
+        <span className="text-[11px] font-bold uppercase tracking-[0.08em]" style={{ color: "var(--iris-ink-subtle)" }}>
+          Today&apos;s Overview
+        </span>
+        <ThemeSwitcher variant="pill" />
+      </div>
+
       {/* Quick stats */}
-      <div className="grid grid-cols-3 gap-2.5 px-5 pt-3 pb-2.5">
+      <div className="grid grid-cols-3 gap-2.5 px-5 pt-2 pb-2.5">
         {[
-          { label: "Scanned Today", value: String(stats.total), color: "#0f5f6e" },
+          { label: "Scanned Today", value: String(stats.total), color: "var(--iris-accent)" },
           { label: "Compliant", value: String(stats.compliant), color: "#15803d" },
           { label: "Violations", value: String(stats.violations), color: "#dc2626" },
         ].map((stat, idx) => (
@@ -218,7 +227,7 @@ export default function ScannerScreen({ token, user, onScanComplete, onNav, acti
             <span className="text-lg font-bold tabular-nums font-display" style={{ color: stat.color, lineHeight: 1.1 }}>
               {stat.value}
             </span>
-            <span className="text-[11px] font-medium truncate" style={{ color: "#64748b", lineHeight: 1.2 }}>
+            <span className="text-[11px] font-medium truncate" style={{ color: "var(--iris-ink-muted)", lineHeight: 1.2 }}>
               {stat.label}
             </span>
           </div>
@@ -466,8 +475,8 @@ export default function ScannerScreen({ token, user, onScanComplete, onNav, acti
           <ActionBtn
             icon={
               <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
-                <rect x="2" y="3" width="14" height="12" rx="2" stroke="#0f5f6e" strokeWidth="1.4" />
-                <path d="M6 9l2 2 4-4" stroke="#0f5f6e" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+                <rect x="2" y="3" width="14" height="12" rx="2" stroke="var(--iris-accent)" strokeWidth="1.4" />
+                <path d="M6 9l2 2 4-4" stroke="var(--iris-accent)" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
             }
             label={selectedFiles.length > 0 ? `Add (${selectedFiles.length}/8)` : "Gallery"}
@@ -477,7 +486,7 @@ export default function ScannerScreen({ token, user, onScanComplete, onNav, acti
           <ActionBtn
             icon={
               <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
-                <path d="M3 3l12 12M15 3L3 15" stroke="#0f5f6e" strokeWidth="1.4" strokeLinecap="round" />
+                <path d="M3 3l12 12M15 3L3 15" stroke="var(--iris-accent)" strokeWidth="1.4" strokeLinecap="round" />
               </svg>
             }
             label="Clear"
@@ -489,7 +498,7 @@ export default function ScannerScreen({ token, user, onScanComplete, onNav, acti
           <ActionBtn
             icon={
               <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
-                <path d="M3 5h12M3 9h8M3 13h6" stroke="#0f5f6e" strokeWidth="1.4" strokeLinecap="round" />
+                <path d="M3 5h12M3 9h8M3 13h6" stroke="var(--iris-accent)" strokeWidth="1.4" strokeLinecap="round" />
               </svg>
             }
             label="Manual"
@@ -533,13 +542,13 @@ function ActionBtn({
       onClick={onClick}
       className="flex-1 flex flex-col items-center gap-1 py-2.5 rounded-2xl cursor-pointer iris-press"
       style={{
-        background: active ? "#e0f2f7" : "#fff",
-        border: `1.5px solid ${active ? "#0f5f6e" : "rgba(203,213,225,0.75)"}`,
+        background: active ? "var(--iris-accent-soft)" : "var(--iris-surface)",
+        border: `1.5px solid ${active ? "var(--iris-accent)" : "var(--iris-border)"}`,
         boxShadow: "0 2px 10px -6px rgba(10,61,71,0.16)",
       }}
     >
       {icon}
-      <span className="text-xs font-semibold tabular-nums" style={{ color: active ? "#0f5f6e" : "#475569" }}>
+      <span className="text-xs font-semibold tabular-nums" style={{ color: active ? "var(--iris-accent)" : "var(--iris-ink-body)" }}>
         {label}
       </span>
     </button>
