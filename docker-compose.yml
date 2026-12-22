@@ -120,6 +120,7 @@ services:
       dockerfile: Dockerfile
       args:
         NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8000/api/v1}
+        INTERNAL_API_URL: ${INTERNAL_API_URL:-http://api:8000}
     container_name: iris_frontend
     restart: unless-stopped
     depends_on:
