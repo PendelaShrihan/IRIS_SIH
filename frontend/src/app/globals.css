@@ -1,76 +1,215 @@
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=Inter:wght@400;500;600;700&display=swap');
 @import "tailwindcss";
 
 @theme {
-  --font-display: 'Outfit', system-ui, sans-serif;
-  --font-body: 'Plus Jakarta Sans', system-ui, sans-serif;
-  --font-mono: 'DM Mono', ui-monospace, monospace;
-
-  --color-brand: #0f5f6e;
-  --color-brand-light: #1a7f92;
-  --color-brand-dark: #0a3d47;
-  --color-surface: #f3f6f8;
-  --color-card: #ffffff;
-  --color-pass: #15803d;
-  --color-pass-bg: #dcfce7;
-  --color-fail: #dc2626;
-  --color-fail-bg: #fee2e2;
-  --color-warn: #b45309;
-  --color-warn-bg: #fef3c7;
-  --color-muted: #64748b;
-  --color-border: #e2e8f0;
+  --font-display: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-body: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 :root {
   color-scheme: light;
-  --iris-stage-bg: #dce4eb;
-  --iris-bg: #f3f6f8;
-  --iris-bg-alt: #f4f6f8;
-  --iris-header-bg: rgba(255, 255, 255, 0.78);
-  --iris-nav-bg: rgba(255, 255, 255, 0.92);
+
+  /* Spacing & Layout Scale */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --screen-px: 20px;
+  --tap-min: 44px;
+
+  /* Corner Radius Scale */
+  --radius-xs: 8px;
+  --radius-sm: 12px;
+  --radius-md: 16px;
+  --radius-lg: 20px;
+  --radius-xl: 26px;
+  --radius-sheet: 28px;
+  --radius-shell: 42px;
+  --radius-pill: 9999px;
+
+  /* Unified Motion System */
+  --ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 150ms;
+  --dur-base: 220ms;
+  --dur-slow: 420ms;
+
+  /* Surfaces & Backgrounds */
+  --iris-stage-bg: #e4e4e7;
+  --iris-bg: #f4f4f5;
+  --iris-bg-alt: #f4f4f5;
+  --iris-header-bg: rgba(255, 255, 255, 0.92);
   --iris-surface: #ffffff;
-  --iris-surface-2: #f8fafc;
-  --iris-surface-input: #f4f7f9;
-  --iris-surface-chip: #e2e8f0;
-  --iris-track: #eef2f6;
-  --iris-border: #e2e8f0;
-  --iris-border-strong: #cbd5e1;
-  --iris-divider: #f1f5f9;
-  --iris-ink-strong: #0a3d47;
-  --iris-ink: #0f172a;
-  --iris-ink-body: #475569;
-  --iris-ink-muted: #64748b;
-  --iris-ink-subtle: #94a3b8;
-  --iris-accent: #0f5f6e;
-  --iris-accent-bright: #1a7f92;
-  --iris-accent-soft: rgba(15, 95, 110, 0.09);
-  --iris-accent-border: rgba(15, 95, 110, 0.16);
+  --iris-surface-2: #f4f4f5;
+  --iris-surface-input: #f4f4f5;
+  --iris-surface-chip: #e4e4e7;
+  --iris-track: #e4e4e7;
+  --iris-backdrop: rgba(9, 9, 11, 0.55);
+
+  /* Floating Nav Capsule */
+  --iris-nav-bg: rgba(255, 255, 255, 0.92);
+  --iris-nav-border: rgba(0, 0, 0, 0.06);
+  --iris-nav-shadow: 0 8px 30px rgba(0, 0, 0, 0.08);
+  --iris-nav-pill: #efeff0;
+  --iris-nav-ink: #09090b;
+  --iris-nav-ink-muted: #52525b;
+
+  /* Borders & Dividers */
+  --iris-border: #e4e4e7;
+  --iris-border-strong: #d4d4d8;
+  --iris-divider: rgba(0, 0, 0, 0.07);
+
+  /* Elevation */
+  --iris-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.04);
+  --iris-shadow-md: 0 8px 24px -6px rgba(0, 0, 0, 0.1);
+  --iris-shadow-sheet: 0 -14px 40px rgba(0, 0, 0, 0.18);
+  --iris-shadow-shell: 0 24px 60px -16px rgba(0, 0, 0, 0.12);
+
+  /* Ink Scale (WCAG AA compliant) */
+  --iris-ink-strong: #09090b;
+  --iris-ink: #09090b;
+  --iris-ink-body: #3f3f46;
+  --iris-ink-muted: #52525b;
+  --iris-ink-subtle: #71717a;
+
+  /* Brand & Primary Action */
+  --iris-brand: #2563eb;
+  --iris-brand-fg: #ffffff;
+  --iris-brand-soft: rgba(37, 99, 235, 0.12);
+  --iris-accent: #18181b;
+  --iris-accent-bright: #09090b;
+  --iris-accent-fg: #ffffff;
+  --iris-accent-soft: #f4f4f5;
+  --iris-accent-border: #e4e4e7;
+
+  /* Semantic Status Colors */
+  --iris-pass: #16a34a;
+  --iris-pass-fg: #15803d;
+  --iris-pass-soft: #dcfce7;
+  --iris-pass-border: #bbf7d0;
+  --iris-pass-solid: #15803d;
+
+  --iris-fail: #dc2626;
+  --iris-fail-fg: #dc2626;
+  --iris-fail-soft: #fef2f2;
+  --iris-fail-border: #fecaca;
+  --iris-fail-solid: #dc2626;
+
+  --iris-warn: #d97706;
+  --iris-warn-fg: #b45309;
+  --iris-warn-soft: #fffbeb;
+  --iris-warn-border: #fde68a;
+  --iris-warn-solid: #b45309;
+
+  --iris-info: #2563eb;
+  --iris-info-fg: #1d4ed8;
+  --iris-info-soft: rgba(37, 99, 235, 0.1);
+  --iris-info-border: rgba(37, 99, 235, 0.25);
+
+  /* Optical Viewfinder Chamber */
+  --iris-lens-bg: #0b0b0c;
+  --iris-lens-surface: rgba(22, 22, 24, 0.85);
+  --iris-lens-overlay: rgba(0, 0, 0, 0.68);
+  --iris-lens-fg: #ffffff;
+  --iris-lens-fg-muted: rgba(255, 255, 255, 0.78);
+  --iris-lens-fg-subtle: rgba(255, 255, 255, 0.45);
+  --iris-lens-border: rgba(255, 255, 255, 0.16);
+  --iris-lens-crosshair: rgba(255, 255, 255, 0.22);
+
+  /* Segmented Control */
+  --iris-seg-track: #f4f4f5;
+  --iris-seg-active: #ffffff;
+  --iris-seg-border: #e4e4e7;
+  --iris-seg-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  --iris-seg-ink: #09090b;
+  --iris-seg-ink-muted: #71717a;
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --iris-stage-bg: #07111a;
-  --iris-bg: #0b1721;
-  --iris-bg-alt: #0b1721;
-  --iris-header-bg: rgba(13, 27, 38, 0.88);
-  --iris-nav-bg: rgba(9, 24, 34, 0.95);
-  --iris-surface: #122332;
-  --iris-surface-2: #162b3d;
-  --iris-surface-input: #0f1f2d;
-  --iris-surface-chip: rgba(148, 163, 184, 0.16);
-  --iris-track: rgba(148, 163, 184, 0.16);
-  --iris-border: rgba(148, 163, 184, 0.18);
-  --iris-border-strong: rgba(148, 163, 184, 0.28);
-  --iris-divider: rgba(148, 163, 184, 0.12);
-  --iris-ink-strong: #e6f4f8;
-  --iris-ink: #f1f5f9;
-  --iris-ink-body: #cbd5e1;
-  --iris-ink-muted: #94a3b8;
-  --iris-ink-subtle: #64748b;
-  --iris-accent: #22b8cf;
-  --iris-accent-bright: #4dd9f0;
-  --iris-accent-soft: rgba(77, 217, 240, 0.12);
-  --iris-accent-border: rgba(77, 217, 240, 0.22);
+
+  /* Surfaces & Backgrounds (OLED True Black) */
+  --iris-stage-bg: #000000;
+  --iris-bg: #000000;
+  --iris-bg-alt: #0b0b0c;
+  --iris-header-bg: rgba(11, 11, 12, 0.92);
+  --iris-surface: #161618;
+  --iris-surface-2: #1e1e21;
+  --iris-surface-input: #222225;
+  --iris-surface-chip: #222225;
+  --iris-track: rgba(255, 255, 255, 0.1);
+  --iris-backdrop: rgba(0, 0, 0, 0.72);
+
+  /* Floating Nav Capsule */
+  --iris-nav-bg: rgba(24, 24, 27, 0.88);
+  --iris-nav-border: rgba(255, 255, 255, 0.1);
+  --iris-nav-shadow: 0 8px 30px rgba(0, 0, 0, 0.55);
+  --iris-nav-pill: #2c2c2e;
+  --iris-nav-ink: #ffffff;
+  --iris-nav-ink-muted: #a1a1aa;
+
+  /* Borders & Dividers */
+  --iris-border: rgba(255, 255, 255, 0.1);
+  --iris-border-strong: rgba(255, 255, 255, 0.18);
+  --iris-divider: rgba(255, 255, 255, 0.08);
+
+  /* Elevation */
+  --iris-shadow-sm: none;
+  --iris-shadow-md: none;
+  --iris-shadow-sheet: 0 -14px 40px rgba(0, 0, 0, 0.65);
+  --iris-shadow-shell: 0 24px 60px -16px rgba(0, 0, 0, 0.85);
+
+  /* Ink Scale */
+  --iris-ink-strong: #ffffff;
+  --iris-ink: #ffffff;
+  --iris-ink-body: #d4d4d8;
+  --iris-ink-muted: #a1a1aa;
+  --iris-ink-subtle: #8e8e93;
+
+  /* Brand & Primary Action */
+  --iris-brand: #2563eb;
+  --iris-brand-fg: #ffffff;
+  --iris-brand-soft: rgba(37, 99, 235, 0.18);
+  --iris-accent: #ffffff;
+  --iris-accent-bright: #ffffff;
+  --iris-accent-fg: #000000;
+  --iris-accent-soft: #222225;
+  --iris-accent-border: rgba(255, 255, 255, 0.12);
+
+  /* Semantic Status Colors */
+  --iris-pass: #22c55e;
+  --iris-pass-fg: #4ade80;
+  --iris-pass-soft: rgba(34, 197, 94, 0.14);
+  --iris-pass-border: rgba(34, 197, 94, 0.3);
+  --iris-pass-solid: #16a34a;
+
+  --iris-fail: #ef4444;
+  --iris-fail-fg: #fca5a5;
+  --iris-fail-soft: rgba(239, 68, 68, 0.14);
+  --iris-fail-border: rgba(239, 68, 68, 0.3);
+  --iris-fail-solid: #dc2626;
+
+  --iris-warn: #f59e0b;
+  --iris-warn-fg: #fbbf24;
+  --iris-warn-soft: rgba(245, 158, 11, 0.14);
+  --iris-warn-border: rgba(245, 158, 11, 0.32);
+  --iris-warn-solid: #d97706;
+
+  --iris-info: #60a5fa;
+  --iris-info-fg: #93c5fd;
+  --iris-info-soft: rgba(59, 130, 246, 0.16);
+  --iris-info-border: rgba(59, 130, 246, 0.32);
+
+  /* Segmented Control */
+  --iris-seg-track: #1c1c1e;
+  --iris-seg-active: #2c2c2e;
+  --iris-seg-border: rgba(255, 255, 255, 0.1);
+  --iris-seg-shadow: none;
+  --iris-seg-ink: #ffffff;
+  --iris-seg-ink-muted: #a1a1aa;
 }
 
 * {
@@ -85,12 +224,12 @@ body {
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  transition: background-color 220ms ease, color 220ms ease;
+  transition: background-color var(--dur-base) var(--ease-standard), color var(--dur-base) var(--ease-standard);
 }
 
 h1, h2, h3, h4, .font-display {
   font-family: var(--font-display);
-  letter-spacing: -0.015em;
+  letter-spacing: -0.02em;
 }
 
 .font-mono {
@@ -101,147 +240,129 @@ h1, h2, h3, h4, .font-display {
   font-variant-numeric: tabular-nums;
 }
 
+/* Shared Typography Ramp (Apple HIG scale) */
+.t-large-title {
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+}
+
+.t-title {
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+
+.t-headline {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+}
+
+.t-body {
+  font-size: 0.875rem;
+  font-weight: 400;
+  line-height: 1.45;
+  letter-spacing: -0.005em;
+}
+
+.t-subhead {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.t-caption {
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.t-micro {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
 ::-webkit-scrollbar {
   display: none;
 }
 
-/* Precision Desktop Backdrop */
 .iris-stage {
   background-color: var(--iris-stage-bg);
-  background-image:
-    radial-gradient(at 15% 18%, rgba(26, 127, 146, 0.16) 0px, transparent 52%),
-    radial-gradient(at 85% 82%, rgba(10, 61, 71, 0.14) 0px, transparent 50%),
-    linear-gradient(to right, rgba(15, 95, 110, 0.045) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(15, 95, 110, 0.045) 1px, transparent 1px);
-  background-size: 100% 100%, 100% 100%, 28px 28px, 28px 28px;
 }
 
-:root[data-theme="dark"] .iris-stage {
-  background-image:
-    radial-gradient(at 15% 18%, rgba(34, 184, 207, 0.14) 0px, transparent 52%),
-    radial-gradient(at 85% 82%, rgba(15, 95, 110, 0.18) 0px, transparent 50%),
-    linear-gradient(to right, rgba(77, 217, 240, 0.04) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(77, 217, 240, 0.04) 1px, transparent 1px);
-}
-
-/* Card & Surface Primitives */
 .iris-card {
   background: var(--iris-surface);
-  border: 1px solid rgba(203, 213, 225, 0.72);
-  box-shadow:
-    0 1px 2px rgba(10, 61, 71, 0.04),
-    0 8px 20px -10px rgba(10, 61, 71, 0.09);
-  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 180ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 180ms ease,
-    background-color 200ms ease;
-}
-
-:root[data-theme="dark"] .iris-card {
-  border-color: rgba(148, 163, 184, 0.16);
-  box-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.25),
-    0 10px 24px -10px rgba(0, 0, 0, 0.45),
-    inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--iris-border);
+  box-shadow: var(--iris-shadow-sm);
+  transition:
+    transform var(--dur-fast) var(--ease-standard),
+    border-color var(--dur-fast) var(--ease-standard),
+    background-color var(--dur-fast) var(--ease-standard);
 }
 
 .iris-card-hover:hover {
-  transform: translateY(-1px);
-  border-color: rgba(15, 95, 110, 0.28);
-  box-shadow:
-    0 2px 4px rgba(10, 61, 71, 0.05),
-    0 12px 24px -10px rgba(15, 95, 110, 0.14);
-}
-
-:root[data-theme="dark"] .iris-card-hover:hover {
-  border-color: rgba(77, 217, 240, 0.3);
-  box-shadow:
-    0 4px 12px rgba(0, 0, 0, 0.35),
-    0 14px 28px -12px rgba(34, 184, 207, 0.22);
+  border-color: var(--iris-border-strong);
 }
 
 .iris-header {
   background: var(--iris-header-bg);
   border-bottom: 1px solid var(--iris-border);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
 }
 
-:root[data-theme="dark"] .bg-white,
-:root[data-theme="dark"] .bg-white\/95,
-:root[data-theme="dark"] .bg-white\/90,
-:root[data-theme="dark"] .bg-white\/80,
-:root[data-theme="dark"] .bg-white\/75 {
-  background-color: var(--iris-surface) !important;
+.iris-row-interactive {
+  transition: background-color var(--dur-fast) var(--ease-standard);
 }
 
-:root[data-theme="dark"] .bg-slate-50,
-:root[data-theme="dark"] .bg-slate-100 {
-  background-color: var(--iris-surface-2) !important;
-  color: var(--iris-ink-body);
+.iris-row-interactive:hover {
+  background-color: var(--iris-surface-2);
 }
 
-:root[data-theme="dark"] .hover\:bg-slate-50\/80:hover {
-  background-color: rgba(255, 255, 255, 0.04) !important;
-}
-
-:root[data-theme="dark"] .iris-input-shell:focus-within {
-  border-color: #22b8cf !important;
-  box-shadow: 0 0 0 3px rgba(34, 184, 207, 0.16);
-  background-color: #13283a !important;
-}
-
-:root[data-theme="dark"] .iris-skeleton {
-  background: linear-gradient(
-    90deg,
-    rgba(255, 255, 255, 0.05) 25%,
-    rgba(255, 255, 255, 0.11) 50%,
-    rgba(255, 255, 255, 0.05) 75%
-  );
-  background-size: 200% 100%;
-}
-
-.iris-card-dark {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.055) 0%, rgba(255, 255, 255, 0.03) 100%);
-  border: 1px solid rgba(148, 163, 184, 0.14);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
-  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 180ms ease,
-    background 180ms ease;
-}
-
-.iris-card-dark:hover {
-  border-color: rgba(77, 217, 240, 0.28);
-}
-
-/* Tactile Press & Micro-Interactions */
 .iris-press {
-  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1),
-    box-shadow 180ms ease,
-    background-color 160ms ease,
-    border-color 160ms ease,
-    opacity 160ms ease;
-}
-
-.iris-press:hover:not(:disabled) {
-  transform: translateY(-0.5px);
+  transition:
+    transform var(--dur-fast) var(--ease-standard),
+    background-color var(--dur-fast) var(--ease-standard),
+    border-color var(--dur-fast) var(--ease-standard),
+    opacity var(--dur-fast) var(--ease-standard);
 }
 
 .iris-press:active:not(:disabled) {
-  transform: scale(0.97);
+  transform: scale(0.96);
 }
 
 .iris-input-shell {
-  transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+  transition: border-color var(--dur-fast) var(--ease-standard), background-color var(--dur-fast) var(--ease-standard);
 }
 
 .iris-input-shell:focus-within {
-  border-color: #0f5f6e !important;
-  box-shadow: 0 0 0 3px rgba(15, 95, 110, 0.12);
-  background-color: #ffffff !important;
+  border-color: var(--iris-border-strong) !important;
 }
 
-/* Motion Keyframes */
+input::placeholder,
+textarea::placeholder {
+  color: var(--iris-ink-subtle);
+  opacity: 1;
+}
+
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--iris-ink);
+  caret-color: var(--iris-ink);
+  -webkit-box-shadow: 0 0 0 1000px var(--iris-surface-input) inset;
+  box-shadow: 0 0 0 1000px var(--iris-surface-input) inset;
+  transition: background-color 9999s ease-out 0s;
+}
+
+/* Unified Motion System */
 @keyframes iris-fade-up {
   from {
     opacity: 0;
@@ -256,18 +377,18 @@ h1, h2, h3, h4, .font-display {
 @keyframes iris-screen-in {
   from {
     opacity: 0;
-    transform: translateY(4px) scale(0.994);
+    transform: translateY(4px);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translateY(0);
   }
 }
 
 @keyframes iris-sheet-up {
   from {
     opacity: 0;
-    transform: translateY(22px);
+    transform: translateY(20px);
   }
   to {
     opacity: 1;
@@ -278,7 +399,7 @@ h1, h2, h3, h4, .font-display {
 @keyframes iris-panel-down {
   from {
     opacity: 0;
-    transform: translateY(-18px);
+    transform: translateY(-16px);
   }
   to {
     opacity: 1;
@@ -289,7 +410,7 @@ h1, h2, h3, h4, .font-display {
 @keyframes iris-pop {
   from {
     opacity: 0;
-    transform: scale(0.94);
+    transform: scale(0.97);
   }
   to {
     opacity: 1;
@@ -299,15 +420,15 @@ h1, h2, h3, h4, .font-display {
 
 @keyframes iris-scan-beam {
   0% {
-    top: 10%;
+    top: 12%;
     opacity: 0.25;
   }
   50% {
-    top: 86%;
-    opacity: 0.95;
+    top: 84%;
+    opacity: 0.9;
   }
   100% {
-    top: 10%;
+    top: 12%;
     opacity: 0.25;
   }
 }
@@ -331,53 +452,42 @@ h1, h2, h3, h4, .font-display {
 }
 
 .anim-screen-in {
-  animation: iris-screen-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: iris-screen-in var(--dur-base) var(--ease-standard) both;
 }
 
 .anim-fade-up {
-  animation: iris-fade-up 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: iris-fade-up var(--dur-base) var(--ease-standard) both;
 }
 
 .anim-sheet-up {
-  animation: iris-sheet-up 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: iris-sheet-up var(--dur-base) var(--ease-standard) both;
 }
 
 .anim-panel-down {
-  animation: iris-panel-down 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: iris-panel-down var(--dur-base) var(--ease-standard) both;
 }
 
 .anim-pop {
-  animation: iris-pop 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: iris-pop var(--dur-fast) var(--ease-standard) both;
 }
 
 .anim-scan-beam {
-  animation: iris-scan-beam 1.9s ease-in-out infinite;
+  animation: iris-scan-beam 1.9s var(--ease-standard) infinite;
 }
 
 .anim-bar-grow {
   transform-origin: bottom;
-  animation: iris-bar-grow 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: iris-bar-grow var(--dur-slow) var(--ease-standard) both;
 }
 
 .iris-backdrop {
-  background: rgba(8, 22, 34, 0.56);
-  backdrop-filter: blur(5px);
-  -webkit-backdrop-filter: blur(5px);
+  background: var(--iris-backdrop);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
 }
 
 .iris-skeleton {
-  background: linear-gradient(90deg, #e7edf2 25%, #f4f7fa 50%, #e7edf2 75%);
-  background-size: 200% 100%;
-  animation: iris-shimmer 1.4s ease-in-out infinite;
-}
-
-.iris-skeleton-dark {
-  background: linear-gradient(
-    90deg,
-    rgba(255, 255, 255, 0.05) 25%,
-    rgba(255, 255, 255, 0.11) 50%,
-    rgba(255, 255, 255, 0.05) 75%
-  );
+  background: linear-gradient(90deg, var(--iris-track) 25%, var(--iris-surface-2) 50%, var(--iris-track) 75%);
   background-size: 200% 100%;
   animation: iris-shimmer 1.4s ease-in-out infinite;
 }
@@ -390,14 +500,13 @@ h1, h2, h3, h4, .font-display {
   .anim-pop,
   .anim-scan-beam,
   .anim-bar-grow,
-  .iris-skeleton,
-  .iris-skeleton-dark {
+  .iris-skeleton {
     animation: none !important;
   }
-  .iris-press,
-  .iris-card,
-  .iris-card-dark {
-    transition: none !important;
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
   }
 }
 

@@ -1,9 +1,14 @@
 from dataclasses import asdict, dataclass
+import logging
 import shutil
 from typing import Any, Protocol
 
 import cv2
 import numpy as np
+
+from app.services.image_preprocess import sauvola_binarize
+
+logger = logging.getLogger(__name__)
 
 TIER1_CONF_PASS = 0.85
 TIER2_CONF_MIN = 0.70
@@ -28,18 +33,19 @@ class FrameOcrOutput:
     tokens: list[OcrToken]
     frame_width: int
     frame_height: int
+    ocr_backend: str = "UNKNOWN"
 
 
 class OcrEngine(Protocol):
+    backend_name: str
+
     def recognize(self, image: np.ndarray) -> list[OcrToken]: ...
 
 
 def apply_variant_a_sauvola(roi: np.ndarray) -> np.ndarray:
-    """Variant A: Adaptive thresholding for low contrast / glossy glare."""
+    """Variant A: Integral-image Sauvola adaptive binarization for low-contrast / glossy ROIs."""
     gray = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY) if roi.ndim == 3 else roi
-    return cv2.adaptiveThreshold(
-        gray, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY, 21, 10
-    )
+    return sauvola_binarize(gray)
 
 
 def apply_variant_b_morphological(roi: np.ndarray) -> np.ndarray:
@@ -62,6 +68,8 @@ def apply_variant_c_gamma_clahe(roi: np.ndarray, gamma: float = 1.5) -> np.ndarr
 
 class PaddleOcrBackend:
     """Optional PaddleOCR backend when installed in the worker container."""
+
+    backend_name = "PaddleOCR"
 
     def __init__(self) -> None:
         from paddleocr import PaddleOCR  # type: ignore
@@ -92,6 +100,8 @@ _rapid_ocr_singleton: Any = None
 
 class RapidOcrBackend:
     """ONNX-accelerated PP-OCR backend (PaddleOCR models without PaddlePaddle)."""
+
+    backend_name = "RapidOCR"
 
     def __init__(self) -> None:
         global _rapid_ocr_singleton
@@ -131,7 +141,9 @@ class RapidOcrBackend:
 
 
 class TesseractOcrBackend:
-    """Lightweight Tesseract OCR fallback when PaddleOCR is not installed."""
+    """Lightweight Tesseract OCR fallback when PaddleOCR/RapidOCR are unavailable."""
+
+    backend_name = "Tesseract"
 
     def __init__(self) -> None:
         import pytesseract  # type: ignore
@@ -141,9 +153,9 @@ class TesseractOcrBackend:
         self._pytesseract = pytesseract
 
     def recognize(self, image: np.ndarray) -> list[OcrToken]:
-        rgb = cv2.cvtColor(image, cv2.COLOR_BGR2RGB) if image.ndim == 3 else image
+        proc = apply_variant_a_sauvola(image) if image.ndim == 3 else image
         data = self._pytesseract.image_to_data(
-            rgb,
+            proc,
             lang="eng",
             config="--psm 6",
             output_type=self._pytesseract.Output.DICT,
@@ -204,18 +216,23 @@ class TesseractOcrBackend:
 
 
 def get_default_tier1_engine() -> OcrEngine | None:
-    try:
-        return PaddleOcrBackend()
-    except Exception:
-        pass
-    try:
-        return RapidOcrBackend()
-    except Exception:
-        pass
-    try:
-        return TesseractOcrBackend()
-    except Exception:
-        return None
+    for backend_cls in (PaddleOcrBackend, RapidOcrBackend, TesseractOcrBackend):
+        name = getattr(backend_cls, "backend_name", backend_cls.__name__)
+        try:
+            engine = backend_cls()
+            logger.info("Initialized Tier-1 OCR backend: %s", name)
+            return engine
+        except Exception as exc:
+            logger.warning("Tier-1 OCR backend '%s' initialization failed: %s", name, exc, exc_info=exc)
+
+    logger.error("No Tier-1 OCR backend could be initialized (PaddleOCR, RapidOCR, Tesseract all failed).")
+    return None
+
+
+def _backend_label(engine: Any) -> str:
+    if engine is None:
+        return "NONE"
+    return str(getattr(engine, "backend_name", type(engine).__name__))
 
 
 def _mean_conf(tokens: list[OcrToken]) -> float:
@@ -229,21 +246,31 @@ def _augment_small_print_tokens(
     tokens: list[OcrToken],
     engine: OcrEngine,
 ) -> list[OcrToken]:
-    """Recover dense small-print manufacturer lines directly above FSSAI/Lic/Care anchors."""
+    """Recover dense small-print lines around Lic/FSSAI/NetWt/Care anchors, keeping highest confidence."""
     if not isinstance(engine, (RapidOcrBackend, PaddleOcrBackend, TesseractOcrBackend)):
         return tokens
     h, w = img.shape[:2]
     if h < 400 or w < 400 or not tokens:
         return tokens
 
-    # Skip extra pass if a manufacturer/company line is already cleanly decoded
-    joined = " ".join(t.text.lower() for t in tokens)
-    if any(k in joined for k in ("manufactured by", "mfd by", "marketed by", "pvt ltd", "pvt. ltd", "private limited")):
-        return tokens
-
     anchor_toks = [
-        t for t in tokens
-        if any(k in t.text.lower() for k in ("lic.no", "lic:", "fssai", "fssat", "ssal", "customercare", "customer care", "netwt", "net wt"))
+        t
+        for t in tokens
+        if any(
+            k in t.text.lower()
+            for k in (
+                "lic.no",
+                "lic:",
+                "lic",
+                "fssai",
+                "fssat",
+                "ssal",
+                "customercare",
+                "customer care",
+                "netwt",
+                "net wt",
+            )
+        )
     ]
     if not anchor_toks:
         return tokens
@@ -266,29 +293,45 @@ def _augment_small_print_tokens(
     if not extra:
         return tokens
 
-    existing_norm = {"".join(ch for ch in t.text.lower() if ch.isalnum()) for t in tokens}
-    merged = list(tokens)
+    merged: list[OcrToken] = []
+    norm_index: dict[str, int] = {}
+    for t in tokens:
+        norm_txt = "".join(ch for ch in t.text.lower() if ch.isalnum())
+        if len(norm_txt) >= 4 and norm_txt in norm_index:
+            prev_idx = norm_index[norm_txt]
+            if t.confidence > merged[prev_idx].confidence:
+                merged[prev_idx] = t
+            continue
+        if len(norm_txt) >= 4:
+            norm_index[norm_txt] = len(merged)
+        merged.append(t)
+
     for et in extra:
         if et.confidence < 0.50:
             continue
         norm_txt = "".join(ch for ch in et.text.lower() if ch.isalnum())
-        if len(norm_txt) < 4 or norm_txt in existing_norm:
+        if len(norm_txt) < 4:
             continue
         bx1, by1, bx2, by2 = et.bbox
-        merged.append(
-            OcrToken(
-                text=et.text,
-                bbox=[
-                    max(0, int(round(bx1 / scale))),
-                    max(0, y0 + int(round(by1 / scale))),
-                    min(w, int(round(bx2 / scale))),
-                    min(h, y0 + int(round(by2 / scale))),
-                ],
-                confidence=et.confidence,
-                surface_layer=et.surface_layer,
-            )
+        mapped_tok = OcrToken(
+            text=et.text,
+            bbox=[
+                max(0, int(round(bx1 / scale))),
+                max(0, y0 + int(round(by1 / scale))),
+                min(w, int(round(bx2 / scale))),
+                min(h, y0 + int(round(by2 / scale))),
+            ],
+            confidence=et.confidence,
+            surface_layer=et.surface_layer,
         )
-        existing_norm.add(norm_txt)
+        if norm_txt in norm_index:
+            prev_idx = norm_index[norm_txt]
+            if mapped_tok.confidence > merged[prev_idx].confidence:
+                merged[prev_idx] = mapped_tok
+        else:
+            norm_index[norm_txt] = len(merged)
+            merged.append(mapped_tok)
+
     return merged
 
 
@@ -310,6 +353,7 @@ def run_cascade_ocr(
             tokens=[],
             frame_width=0,
             frame_height=0,
+            ocr_backend="NONE",
         )
 
     h, w = img.shape[:2]
@@ -325,6 +369,7 @@ def run_cascade_ocr(
                 tokens=prebuilt_tokens,
                 frame_width=w,
                 frame_height=h,
+                ocr_backend="PREBUILT",
             )
         status = "PASS" if mean_c >= TIER1_CONF_PASS else "LOW_CONFIDENCE"
         return FrameOcrOutput(
@@ -334,6 +379,7 @@ def run_cascade_ocr(
             tokens=prebuilt_tokens,
             frame_width=w,
             frame_height=h,
+            ocr_backend="PREBUILT",
         )
 
     engine1 = tier1_engine or get_default_tier1_engine()
@@ -345,19 +391,29 @@ def run_cascade_ocr(
             tokens=[],
             frame_width=w,
             frame_height=h,
+            ocr_backend="NONE",
         )
 
+    active_backend = _backend_label(engine1)
     tokens = engine1.recognize(img)
     mean_c = _mean_conf(tokens)
     if tokens and mean_c >= TIER1_CONF_PASS:
         tokens = _augment_small_print_tokens(img, tokens, engine1)
+        final_conf = _mean_conf(tokens)
+        logger.info(
+            "Cascade OCR complete: backend=%s tier=TIER1_FAST status=PASS mean_conf=%.4f tokens=%d",
+            active_backend,
+            final_conf,
+            len(tokens),
+        )
         return FrameOcrOutput(
             tier="TIER1_FAST",
-            mean_confidence=_mean_conf(tokens),
+            mean_confidence=final_conf,
             status="PASS",
             tokens=tokens,
             frame_width=w,
             frame_height=h,
+            ocr_backend=active_backend,
         )
 
     # Low confidence: apply targeted preprocessing variants A, B, C on low-conf ROIs (or full frame if empty)
@@ -412,17 +468,27 @@ def run_cascade_ocr(
 
         if best_tokens and best_conf >= TIER1_CONF_PASS:
             best_tokens = _augment_small_print_tokens(img, best_tokens, engine1)
+            final_conf = _mean_conf(best_tokens)
+            logger.info(
+                "Cascade OCR complete: backend=%s tier=%s status=PASS mean_conf=%.4f tokens=%d",
+                active_backend,
+                best_tier,
+                final_conf,
+                len(best_tokens),
+            )
             return FrameOcrOutput(
                 tier=best_tier,
-                mean_confidence=_mean_conf(best_tokens),
+                mean_confidence=final_conf,
                 status="PASS",
                 tokens=best_tokens,
                 frame_width=w,
                 frame_height=h,
+                ocr_backend=active_backend,
             )
 
     # Tier 2 Fallback OCR
     if tier2_engine is not None:
+        t2_name = _backend_label(tier2_engine)
         try:
             t2_tokens = tier2_engine.recognize(img)
             t2_conf = _mean_conf(t2_tokens)
@@ -430,7 +496,9 @@ def run_cascade_ocr(
                 best_tokens = t2_tokens
                 best_conf = t2_conf
                 best_tier = "TIER2_FALLBACK"
-        except Exception:
+                active_backend = t2_name
+        except Exception as exc:
+            logger.warning("Tier-2 fallback OCR backend '%s' failed: %s", t2_name, exc, exc_info=exc)
             return FrameOcrOutput(
                 tier="OCR_FAILED",
                 mean_confidence=best_conf,
@@ -438,9 +506,17 @@ def run_cascade_ocr(
                 tokens=best_tokens,
                 frame_width=w,
                 frame_height=h,
+                ocr_backend=t2_name,
             )
 
     if not best_tokens or best_conf < TIER2_CONF_MIN:
+        logger.info(
+            "Cascade OCR low confidence: backend=%s tier=%s status=REVIEW_REQUIRED mean_conf=%.4f tokens=%d",
+            active_backend,
+            best_tier,
+            best_conf,
+            len(best_tokens),
+        )
         return FrameOcrOutput(
             tier=best_tier,
             mean_confidence=best_conf,
@@ -448,14 +524,24 @@ def run_cascade_ocr(
             tokens=best_tokens,
             frame_width=w,
             frame_height=h,
+            ocr_backend=active_backend,
         )
 
     best_tokens = _augment_small_print_tokens(img, best_tokens, engine1)
+    final_conf = _mean_conf(best_tokens)
+    logger.info(
+        "Cascade OCR complete: backend=%s tier=%s status=LOW_CONFIDENCE mean_conf=%.4f tokens=%d",
+        active_backend,
+        best_tier,
+        final_conf,
+        len(best_tokens),
+    )
     return FrameOcrOutput(
         tier=best_tier,
-        mean_confidence=_mean_conf(best_tokens),
+        mean_confidence=final_conf,
         status="LOW_CONFIDENCE",
         tokens=best_tokens,
         frame_width=w,
         frame_height=h,
+        ocr_backend=active_backend,
     )

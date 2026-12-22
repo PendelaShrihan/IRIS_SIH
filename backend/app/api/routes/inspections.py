@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 import json
+import logging
 from pathlib import Path
 from typing import Annotated
 
@@ -52,6 +53,7 @@ from app.services.pipeline_orchestrator import run_evaluation_pipeline
 from app.services.storage import get_storage
 
 router = APIRouter(prefix="/inspections", tags=["inspections"])
+logger = logging.getLogger(__name__)
 
 ALLOWED_MIME_TYPES = {"image/jpeg", "image/png", "image/webp"}
 
@@ -201,6 +203,16 @@ async def create_inspection(
         quality_status = qa.status
         metrics = qa.to_dict()
         preprocessed_key: str | None = None
+
+        logger.info(
+            "Stage 1 QA inspection=%s frame=%d status=%s blur_score=%.2f failed_metric=%s warnings=%s",
+            inspection.id,
+            idx,
+            qa.status,
+            qa.blur_score,
+            qa.failed_metric,
+            metrics.get("warnings"),
+        )
 
         if qa.passed:
             prep = preprocess_image(data)
@@ -504,12 +516,14 @@ def run_inspection_ocr(
     tokens_map = payload.tokens_by_frame if payload and payload.tokens_by_frame else {}
 
     ocr_rows: list[OcrResult] = []
+    ocr_backends_by_image: dict[str, str] = {}
+    frame_diagnostics: list[dict[str, object]] = []
     field_rows: list[ExtractedField] = []
     any_ocr_success = False
 
     for img in passing_images:
         raw_toks = tokens_map.get(img.frame_index)
-        key = (img.preprocessed_key or img.object_key) if raw_toks is not None else img.object_key
+        key = img.preprocessed_key or img.object_key
         img_bytes = storage.get_bytes(key)
         prebuilt = (
             [
@@ -528,6 +542,39 @@ def run_inspection_ocr(
         ocr_out = run_cascade_ocr(img_bytes, prebuilt_tokens=prebuilt)
         if ocr_out.status in ("PASS", "LOW_CONFIDENCE"):
             any_ocr_success = True
+
+        qa_meta = dict(img.quality_metrics or {})
+        qa_meta["ocr_backend"] = ocr_out.ocr_backend
+        qa_meta["ocr_tier"] = ocr_out.tier
+        qa_meta["ocr_mean_confidence"] = ocr_out.mean_confidence
+        img.quality_metrics = qa_meta
+        ocr_backends_by_image[img.id] = ocr_out.ocr_backend
+
+        blur_val = qa_meta.get("blur_score")
+        failed_val = qa_meta.get("failed_metric")
+        frame_diagnostics.append(
+            {
+                "image_id": img.id,
+                "frame_index": img.frame_index,
+                "source_key_variant": "preprocessed" if img.preprocessed_key and key == img.preprocessed_key else "raw",
+                "blur_score": blur_val,
+                "failed_metric": failed_val,
+                "warnings": qa_meta.get("warnings", []),
+                "ocr_backend": ocr_out.ocr_backend,
+                "ocr_tier": ocr_out.tier,
+            }
+        )
+        logger.info(
+            "Stage 3 OCR inspection=%s frame=%d key_variant=%s blur_score=%s failed_metric=%s ocr_backend=%s tier=%s conf=%.4f",
+            insp.id,
+            img.frame_index,
+            "preprocessed" if img.preprocessed_key and key == img.preprocessed_key else "raw",
+            blur_val,
+            failed_val,
+            ocr_out.ocr_backend,
+            ocr_out.tier,
+            ocr_out.mean_confidence,
+        )
 
         ocr_row = OcrResult(
             image_id=img.id,
@@ -568,13 +615,19 @@ def run_inspection_ocr(
         insp.status = "REVIEW_REQUIRED"
         insp.decision_reason = "OCR_EXTRACTION_INSUFFICIENT"
 
+    active_ocr_backend = next(iter(ocr_backends_by_image.values()), None)
     record_audit(
         db,
         actor_id=current_user.id,
         action="INSPECTION_OCR_COMPLETED",
         resource_type="INSPECTION",
         resource_id=insp.id,
-        details={"frames_processed": len(passing_images), "fields_extracted": len(field_rows)},
+        details={
+            "frames_processed": len(passing_images),
+            "fields_extracted": len(field_rows),
+            "ocr_backend": active_ocr_backend,
+            "frame_diagnostics": frame_diagnostics,
+        },
         request=request,
     )
     db.commit()
@@ -583,10 +636,18 @@ def run_inspection_ocr(
     for f in field_rows:
         db.refresh(f)
 
+    ocr_out_list = [
+        OcrResultOut.model_validate(r).model_copy(
+            update={"ocr_backend": ocr_backends_by_image.get(r.image_id)}
+        )
+        for r in ocr_rows
+    ]
     return InspectionFieldsOut(
         inspection_id=insp.id,
         status=insp.status,
-        ocr_results=[OcrResultOut.model_validate(r) for r in ocr_rows],
+        active_ocr_backend=active_ocr_backend,
+        frame_quality=frame_diagnostics,
+        ocr_results=ocr_out_list,
         extracted_fields=[ExtractedFieldOut.model_validate(f) for f in field_rows],
     )
 
@@ -601,10 +662,31 @@ def get_inspection_fields(
     if not insp:
         raise HTTPException(status_code=404, detail="Inspection not found.")
     _check_ownership(insp, current_user)
+    img_meta_map = {img.id: (img.quality_metrics or {}) for img in insp.images}
+    frame_quality = [
+        {
+            "image_id": img.id,
+            "frame_index": img.frame_index,
+            "blur_score": (img.quality_metrics or {}).get("blur_score"),
+            "failed_metric": (img.quality_metrics or {}).get("failed_metric"),
+            "warnings": (img.quality_metrics or {}).get("warnings", []),
+            "ocr_backend": (img.quality_metrics or {}).get("ocr_backend"),
+        }
+        for img in sorted(insp.images, key=lambda x: x.frame_index)
+    ]
+    ocr_out_list = [
+        OcrResultOut.model_validate(r).model_copy(
+            update={"ocr_backend": img_meta_map.get(r.image_id, {}).get("ocr_backend")}
+        )
+        for r in insp.ocr_results
+    ]
+    active_ocr_backend = next((o.ocr_backend for o in ocr_out_list if o.ocr_backend), None)
     return InspectionFieldsOut(
         inspection_id=insp.id,
         status=insp.status,
-        ocr_results=[OcrResultOut.model_validate(r) for r in insp.ocr_results],
+        active_ocr_backend=active_ocr_backend,
+        frame_quality=frame_quality,
+        ocr_results=ocr_out_list,
         extracted_fields=[ExtractedFieldOut.model_validate(f) for f in insp.extracted_fields],
     )
 

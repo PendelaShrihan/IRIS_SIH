@@ -1,4 +1,7 @@
-import { useState } from "react";
+"use client";
+
+import { useEffect, useState } from "react";
+import { Button, EmptyState, IconButton } from "@/components/ds";
 
 export type NotifKind = "approval" | "violation" | "rule" | "sync" | "alert";
 
@@ -13,162 +16,188 @@ export interface NotifItem {
   onAction?: () => void;
 }
 
-const KIND_CFG: Record<NotifKind, { icon: string; bg: string; color: string }> = {
-  approval: { icon: "✓", bg: "rgba(52,211,153,0.15)", color: "#34d399" },
-  violation: { icon: "!", bg: "rgba(248,113,113,0.15)", color: "#f87171" },
-  rule: { icon: "≡", bg: "rgba(167,139,250,0.15)", color: "#a78bfa" },
-  sync: { icon: "↻", bg: "rgba(77,217,240,0.15)", color: "#4dd9f0" },
-  alert: { icon: "▲", bg: "rgba(245,158,11,0.15)", color: "#f59e0b" },
+const KIND_CFG: Record<NotifKind, { icon: string; bg: string; fg: string }> = {
+  approval: { icon: "✓", bg: "var(--iris-pass-soft)", fg: "var(--iris-pass-fg)" },
+  violation: { icon: "!", bg: "var(--iris-fail-soft)", fg: "var(--iris-fail-fg)" },
+  rule: { icon: "≡", bg: "var(--iris-info-soft)", fg: "var(--iris-info-fg)" },
+  sync: { icon: "↻", bg: "var(--iris-brand-soft)", fg: "var(--iris-brand)" },
+  alert: { icon: "▲", bg: "var(--iris-warn-soft)", fg: "var(--iris-warn-fg)" },
 };
 
 interface Props {
   isAdmin?: boolean;
   items: NotifItem[];
+  onMarkRead?: (id: string) => void;
+  onMarkAllRead?: () => void;
+  onDismiss?: (id: string) => void;
   onClose: () => void;
 }
 
-export default function NotificationsPanel({ isAdmin, items, onClose }: Props) {
-  const [notifs, setNotifs] = useState<NotifItem[]>(items);
+export default function NotificationsPanel({
+  items,
+  onMarkRead,
+  onMarkAllRead,
+  onDismiss,
+  onClose,
+}: Props) {
+  const [localNotifs, setLocalNotifs] = useState<NotifItem[]>(items);
 
+  useEffect(() => {
+    setLocalNotifs(items);
+  }, [items]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const controlled = Boolean(onMarkRead && onMarkAllRead && onDismiss);
+  const notifs = controlled ? items : localNotifs;
   const unread = notifs.filter((n) => !n.read).length;
 
-  function markAllRead() {
-    setNotifs((prev) => prev.map((n) => ({ ...n, read: true })));
+  function handleMarkAllRead() {
+    if (onMarkAllRead) onMarkAllRead();
+    else setLocalNotifs((prev) => prev.map((n) => ({ ...n, read: true })));
   }
 
-  function markRead(id: string) {
-    setNotifs((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
+  function handleMarkRead(id: string) {
+    if (onMarkRead) onMarkRead(id);
+    else setLocalNotifs((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
   }
 
-  function dismiss(id: string) {
-    setNotifs((prev) => prev.filter((n) => n.id !== id));
+  function handleDismiss(id: string) {
+    if (onDismiss) onDismiss(id);
+    else setLocalNotifs((prev) => prev.filter((n) => n.id !== id));
   }
-
-  const bg = isAdmin ? "#0d1b26" : "var(--iris-surface)";
-  const border = isAdmin ? "rgba(255,255,255,0.07)" : "var(--iris-border)";
-  const textPrimary = isAdmin ? "#fff" : "var(--iris-ink-strong)";
-  const textSub = isAdmin ? "rgba(255,255,255,0.45)" : "var(--iris-ink-muted)";
-  const cardBg = isAdmin ? "rgba(255,255,255,0.04)" : "var(--iris-surface-2)";
-  const cardBorder = isAdmin ? "rgba(255,255,255,0.07)" : "var(--iris-border)";
 
   return (
-    <div className="absolute inset-0 flex flex-col iris-backdrop" style={{ zIndex: 60 }}>
+    <div
+      className="absolute inset-0 flex flex-col iris-backdrop"
+      style={{ zIndex: 60 }}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Notifications"
+    >
       <div className="absolute inset-0" onClick={onClose} />
 
       <div
-        className="relative flex flex-col anim-panel-down"
+        className="relative flex flex-col anim-panel-down rounded-b-[var(--radius-sheet)] overflow-hidden"
         style={{
-          background: bg,
-          borderBottom: `1px solid ${border}`,
-          borderBottomLeftRadius: 28,
-          borderBottomRightRadius: 28,
+          background: "var(--iris-surface)",
+          borderBottom: "1px solid var(--iris-border)",
           maxHeight: "82%",
-          boxShadow: "0 24px 60px rgba(0,0,0,0.32)",
+          boxShadow: "var(--iris-shadow-md)",
         }}
       >
-        <div className="h-10" />
+        <div style={{ paddingTop: "max(var(--space-6), env(safe-area-inset-top))" }} />
 
-        <div className="flex items-center justify-between px-5 pb-3" style={{ borderBottom: `1px solid ${border}` }}>
-          <div>
+        <div
+          className="flex items-center justify-between gap-2 px-5 pb-3"
+          style={{ borderBottom: "1px solid var(--iris-divider)" }}
+        >
+          <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <h3 className="font-bold text-base" style={{ color: textPrimary, fontFamily: "Outfit" }}>
+              <h3 className="t-headline" style={{ color: "var(--iris-ink-strong)" }}>
                 Notifications
               </h3>
               {unread > 0 && (
-                <div
-                  className="px-2 py-0.5 rounded-full text-xs font-bold"
-                  style={{ background: isAdmin ? "#f59e0b" : "#0f5f6e", color: isAdmin ? "#0d1b26" : "#fff" }}
+                <span
+                  className="px-2 py-0.5 rounded-[var(--radius-pill)] text-[11px] font-semibold tabular-nums"
+                  style={{ background: "var(--iris-accent)", color: "var(--iris-accent-fg)" }}
                 >
                   {unread} new
-                </div>
+                </span>
               )}
             </div>
-            <p className="text-xs" style={{ color: textSub }}>
+            <p className="t-caption mt-0.5 tabular-nums" style={{ color: "var(--iris-ink-muted)" }}>
               {notifs.length} live activity alerts
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-shrink-0">
             {unread > 0 && (
-              <button
-                onClick={markAllRead}
-                className="text-xs font-semibold px-3 py-1.5 rounded-xl cursor-pointer"
-                style={{
-                  background: isAdmin ? "rgba(255,255,255,0.07)" : "#e0f2f7",
-                  color: isAdmin ? "rgba(255,255,255,0.6)" : "#0f5f6e",
-                }}
-              >
+              <Button variant="secondary" size="sm" onClick={handleMarkAllRead}>
                 Mark all read
-              </button>
+              </Button>
             )}
-            <button
-              onClick={onClose}
-              className="w-8 h-8 rounded-full flex items-center justify-center cursor-pointer"
-              style={{ background: isAdmin ? "rgba(255,255,255,0.08)" : "#f4f6f8" }}
-            >
-              <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-                <path d="M3 3l8 8M11 3l-8 8" stroke={isAdmin ? "rgba(255,255,255,0.5)" : "#64748b"} strokeWidth="1.5" strokeLinecap="round" />
+            <IconButton label="Close notifications" variant="subtle" size="sm" onClick={onClose}>
+              <svg width="13" height="13" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+                <path d="M3 3l8 8M11 3l-8 8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
               </svg>
-            </button>
+            </IconButton>
           </div>
         </div>
 
         <div className="overflow-y-auto flex-1 px-5 py-3 flex flex-col gap-2.5">
           {notifs.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-10 gap-2">
-              <p className="text-sm" style={{ color: textSub }}>
-                All caught up!
-              </p>
-            </div>
+            <EmptyState
+              title="All caught up"
+              description="New non-compliant findings, review requests, and system notices appear here."
+            />
           ) : (
             notifs.map((n, idx) => {
               const cfg = KIND_CFG[n.kind];
               return (
                 <div
                   key={n.id}
-                  onClick={() => markRead(n.id)}
-                  className="relative rounded-2xl p-3.5 cursor-pointer transition-all duration-150 iris-press anim-fade-up"
+                  onClick={() => handleMarkRead(n.id)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      handleMarkRead(n.id);
+                    }
+                  }}
+                  className="relative rounded-[var(--radius-md)] p-3.5 cursor-pointer iris-press anim-fade-up"
                   style={{
-                    animationDelay: `${idx * 35}ms`,
-                    background: n.read ? cardBg : isAdmin ? "rgba(255,255,255,0.075)" : "#fff",
-                    border: `1px solid ${n.read ? cardBorder : isAdmin ? "rgba(77,217,240,0.22)" : "#b7dce8"}`,
+                    animationDelay: `${idx * 30}ms`,
+                    background: n.read ? "var(--iris-surface-2)" : "var(--iris-surface)",
+                    border: `1px solid ${n.read ? "var(--iris-border)" : "var(--iris-border-strong)"}`,
                   }}
                 >
                   <div className="flex items-start gap-3">
                     <div
-                      className="w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0 font-bold text-xs"
-                      style={{ background: cfg.bg, color: cfg.color }}
+                      className="w-8 h-8 rounded-[var(--radius-sm)] flex items-center justify-center flex-shrink-0 t-caption font-bold"
+                      style={{ background: cfg.bg, color: cfg.fg }}
+                      aria-hidden="true"
                     >
                       {cfg.icon}
                     </div>
 
                     <div className="flex-1 min-w-0">
                       <div className="flex items-start justify-between gap-2 mb-0.5">
-                        <p className="text-sm font-bold" style={{ color: textPrimary, fontFamily: "Outfit", lineHeight: 1.3 }}>
+                        <p className="t-body font-semibold" style={{ color: "var(--iris-ink-strong)" }}>
                           {n.title}
                         </p>
                         {!n.read && (
-                          <div
-                            className="w-2 h-2 rounded-full flex-shrink-0 mt-1"
-                            style={{ background: isAdmin ? "#f59e0b" : "#0f5f6e" }}
+                          <span
+                            className="w-2 h-2 rounded-full flex-shrink-0 mt-1.5"
+                            style={{ background: "var(--iris-brand)" }}
+                            aria-label="Unread"
                           />
                         )}
                       </div>
-                      <p className="text-xs leading-relaxed mb-1.5" style={{ color: textSub }}>
+                      <p className="t-caption leading-relaxed mb-1.5" style={{ color: "var(--iris-ink-muted)" }}>
                         {n.body}
                       </p>
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs" style={{ color: isAdmin ? "rgba(255,255,255,0.25)" : "#94a3b8" }}>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] tabular-nums" style={{ color: "var(--iris-ink-subtle)" }}>
                           {n.time}
                         </span>
                         {n.actionLabel && n.onAction && (
                           <button
+                            type="button"
                             onClick={(e) => {
                               e.stopPropagation();
+                              handleMarkRead(n.id);
                               n.onAction?.();
                               onClose();
                             }}
-                            className="text-xs font-bold cursor-pointer"
-                            style={{ color: cfg.color }}
+                            className="t-caption font-semibold cursor-pointer py-1 px-1"
+                            style={{ color: cfg.fg }}
                           >
                             {n.actionLabel} →
                           </button>
@@ -177,15 +206,17 @@ export default function NotificationsPanel({ isAdmin, items, onClose }: Props) {
                     </div>
 
                     <button
+                      type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        dismiss(n.id);
+                        handleDismiss(n.id);
                       }}
-                      className="flex-shrink-0 w-6 h-6 rounded-full flex items-center justify-center opacity-60 hover:opacity-100 cursor-pointer"
-                      style={{ background: isAdmin ? "rgba(255,255,255,0.08)" : "#f4f6f8" }}
+                      aria-label={`Dismiss ${n.title}`}
+                      className="flex-shrink-0 w-8 h-8 rounded-[var(--radius-pill)] flex items-center justify-center opacity-70 hover:opacity-100 cursor-pointer iris-press"
+                      style={{ background: "var(--iris-surface-input)", color: "var(--iris-ink-muted)" }}
                     >
-                      <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
-                        <path d="M2 2l6 6M8 2l-6 6" stroke={textSub} strokeWidth="1.3" strokeLinecap="round" />
+                      <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
+                        <path d="M2 2l6 6M8 2l-6 6" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
                       </svg>
                     </button>
                   </div>
@@ -193,7 +224,6 @@ export default function NotificationsPanel({ isAdmin, items, onClose }: Props) {
               );
             })
           )}
-          <div className="h-3" />
         </div>
       </div>
     </div>

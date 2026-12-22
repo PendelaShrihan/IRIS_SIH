@@ -1,6 +1,25 @@
+"use client";
+
 import { useCallback, useEffect, useState } from "react";
 import { api, type RuleOut, type RuleVersionDetailOut, type RuleVersionOut } from "@/lib/api";
+import { getCached, setCached } from "@/lib/cache";
+import { triggerHaptic } from "@/utils/haptics";
 import type { AdminTab } from "@/types/navigation";
+import {
+  AppHeader,
+  Badge,
+  Banner,
+  BottomSheet,
+  Button,
+  Card,
+  EmptyState,
+  FilterChips,
+  SearchBar,
+  Select,
+  SkeletonListCard,
+  TextArea,
+  type SemanticTone,
+} from "@/components/ds";
 import AdminNav from "@/components/AdminNav";
 import StatusBar from "@/components/StatusBar";
 
@@ -10,10 +29,10 @@ interface Props {
   activeTab: AdminTab;
 }
 
-const SEV_CFG: Record<string, { bg: string; color: string }> = {
-  CRITICAL: { bg: "rgba(248,113,113,0.15)", color: "#f87171" },
-  MAJOR: { bg: "rgba(245,158,11,0.15)", color: "#f59e0b" },
-  MINOR: { bg: "rgba(100,116,139,0.2)", color: "#94a3b8" },
+const SEV_TONE: Record<string, SemanticTone> = {
+  CRITICAL: "fail",
+  MAJOR: "warn",
+  MINOR: "neutral",
 };
 
 const SAMPLE_YAML = `rule_set:
@@ -38,21 +57,29 @@ rules:
 `;
 
 export default function AdminRulesScreen({ token, onNav, activeTab }: Props) {
-  const [versions, setVersions] = useState<RuleVersionOut[]>([]);
-  const [selectedVersionId, setSelectedVersionId] = useState<string | null>(null);
-  const [detail, setDetail] = useState<RuleVersionDetailOut | null>(null);
+  const cachedVersions = getCached<RuleVersionOut[]>("admin:rules") || [];
+  const initialVersionId = cachedVersions[0]?.id || null;
+
+  const [versions, setVersions] = useState<RuleVersionOut[]>(cachedVersions);
+  const [selectedVersionId, setSelectedVersionId] = useState<string | null>(initialVersionId);
+  const [detail, setDetail] = useState<RuleVersionDetailOut | null>(
+    () => (initialVersionId ? getCached<RuleVersionDetailOut>(`admin:ruleDetail:${initialVersionId}`) || null : null)
+  );
   const [search, setSearch] = useState("");
   const [sevFilter, setSevFilter] = useState<string>("all");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => cachedVersions.length === 0);
+  const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showPublish, setShowPublish] = useState(false);
 
   const loadVersions = useCallback(async () => {
-    setLoading(true);
+    if (versions.length === 0) setLoading(true);
+    else setSyncing(true);
     setError(null);
     try {
       const list = await api.listRules(token);
       setVersions(list);
+      setCached("admin:rules", list);
       if (list.length > 0) {
         setSelectedVersionId((prev) => prev || list[0].id);
       }
@@ -60,31 +87,68 @@ export default function AdminRulesScreen({ token, onNav, activeTab }: Props) {
       setError(err instanceof Error ? err.message : "Failed to load rule versions.");
     } finally {
       setLoading(false);
+      setSyncing(false);
     }
-  }, [token]);
+  }, [token, versions.length]);
 
   useEffect(() => {
     loadVersions();
-  }, [loadVersions]);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!selectedVersionId) return;
+    const cachedDetail = getCached<RuleVersionDetailOut>(`admin:ruleDetail:${selectedVersionId}`);
+    if (cachedDetail) setDetail(cachedDetail);
+    setSyncing(true);
     api
       .getRuleDetail(token, selectedVersionId)
-      .then(setDetail)
-      .catch((err) => setError(err instanceof Error ? err.message : "Failed to load rule details."));
+      .then((d) => {
+        setDetail(d);
+        setCached(`admin:ruleDetail:${selectedVersionId}`, d);
+      })
+      .catch((err) => setError(err instanceof Error ? err.message : "Failed to load rule details."))
+      .finally(() => setSyncing(false));
   }, [token, selectedVersionId]);
 
   async function handleToggleVersion(rvId: string) {
+    const prevVersions = versions;
+    const prevDetail = detail;
+    const target = versions.find((v) => v.id === rvId);
+    if (!target) return;
+    const nextActive = !target.is_active;
+
     setError(null);
+    setSyncing(true);
+    triggerHaptic("light");
+
+    const nextVersions = versions.map((v) => (v.id === rvId ? { ...v, is_active: nextActive } : v));
+    setVersions(nextVersions);
+    setCached("admin:rules", nextVersions);
+    if (detail?.id === rvId) {
+      const nextDetail = { ...detail, is_active: nextActive };
+      setDetail(nextDetail);
+      setCached(`admin:ruleDetail:${rvId}`, nextDetail);
+    }
+
     try {
       const updated = await api.toggleRuleVersion(token, rvId);
-      setVersions((prev) => prev.map((v) => (v.id === updated.id ? updated : v)));
+      const synced = versions.map((v) => (v.id === updated.id ? updated : v));
+      setVersions(synced);
+      setCached("admin:rules", synced);
       if (detail?.id === updated.id) {
-        setDetail({ ...detail, is_active: updated.is_active });
+        const syncedDetail = { ...detail, is_active: updated.is_active };
+        setDetail(syncedDetail);
+        setCached(`admin:ruleDetail:${rvId}`, syncedDetail);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to toggle rule version.");
+      setVersions(prevVersions);
+      setCached("admin:rules", prevVersions);
+      setDetail(prevDetail);
+      if (prevDetail) setCached(`admin:ruleDetail:${rvId}`, prevDetail);
+      triggerHaptic("error");
+      setError(err instanceof Error ? err.message : "Failed to toggle rule version. Reverted.");
+    } finally {
+      setSyncing(false);
     }
   }
 
@@ -100,151 +164,118 @@ export default function AdminRulesScreen({ token, onNav, activeTab }: Props) {
   });
 
   return (
-    <div className="flex flex-col h-full relative" style={{ background: "#0d1b26" }}>
-      <StatusBar dark />
+    <div className="flex flex-col h-full w-full relative" style={{ background: "var(--iris-bg)" }}>
+      <StatusBar />
 
-      {/* Header */}
-      <div className="px-5 pt-2 pb-3" style={{ borderBottom: "1px solid rgba(255,255,255,0.07)" }}>
-        <div className="flex items-center justify-between mb-3">
-          <div>
-            <h2 className="text-lg font-bold text-white" style={{ fontFamily: "Outfit" }}>
-              LMPC Rules
-            </h2>
-            <p className="text-xs" style={{ color: "rgba(255,255,255,0.4)" }}>
-              {versions.length} version(s) · {detail?.rules.length ?? 0} compiled rules
-            </p>
-          </div>
-          <button
-            onClick={() => setShowPublish(true)}
-            className="px-3 py-2 rounded-xl font-bold text-xs cursor-pointer iris-press font-display"
-            style={{ background: "linear-gradient(135deg,#7c3aed,#a78bfa)", color: "#fff", boxShadow: "0 6px 14px -6px rgba(124,58,237,0.55)" }}
-          >
+      <AppHeader
+        title="LMPC Rules"
+        subtitle={`${versions.length} version(s) · ${detail?.rules.length ?? 0} compiled rules`}
+        syncing={syncing && !loading}
+        rightSlot={
+          <Button size="sm" onClick={() => setShowPublish(true)}>
             + Publish YAML
-          </button>
-        </div>
-
-        {/* Version selector */}
-        {versions.length > 0 && (
-          <div className="flex items-center gap-2 mb-3">
-            <select
-              value={selectedVersionId || ""}
-              onChange={(e) => setSelectedVersionId(e.target.value)}
-              className="flex-1 px-3 py-2 rounded-xl text-xs outline-none text-white"
-              style={{ background: "rgba(255,255,255,0.07)", border: "1px solid rgba(255,255,255,0.12)" }}
-            >
-              {versions.map((v) => (
-                <option key={v.id} value={v.id} style={{ background: "#0d1b26", color: "#fff" }}>
-                  {v.rule_set_code} v{v.version} ({v.is_active ? "Active" : "Disabled"}) · {v.rule_count} rules
-                </option>
-              ))}
-            </select>
-            {detail && (
-              <button
-                onClick={() => handleToggleVersion(detail.id)}
-                className="px-3 py-2 rounded-xl text-xs font-bold cursor-pointer iris-press"
-                style={{
-                  background: detail.is_active ? "rgba(52,211,153,0.15)" : "rgba(248,113,113,0.15)",
-                  color: detail.is_active ? "#34d399" : "#f87171",
-                }}
-              >
-                {detail.is_active ? "Active" : "Disabled"}
-              </button>
+          </Button>
+        }
+        bottomSlot={
+          <div className="flex flex-col gap-2.5">
+            {versions.length > 0 && (
+              <div className="flex items-center gap-2">
+                <Select
+                  value={selectedVersionId || ""}
+                  onChange={(e) => setSelectedVersionId(e.target.value)}
+                  aria-label="Select rule version"
+                  className="flex-1"
+                >
+                  {versions.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.rule_set_code} v{v.version} ({v.is_active ? "Active" : "Disabled"}) · {v.rule_count} rules
+                    </option>
+                  ))}
+                </Select>
+                {detail && (
+                  <Button
+                    variant={detail.is_active ? "success" : "danger"}
+                    size="md"
+                    onClick={() => handleToggleVersion(detail.id)}
+                  >
+                    {detail.is_active ? "Active" : "Disabled"}
+                  </Button>
+                )}
+              </div>
             )}
+
+            <SearchBar
+              value={search}
+              onChange={setSearch}
+              placeholder="Search rule code, field, or description…"
+              ariaLabel="Search LMPC rules"
+            />
+
+            <FilterChips
+              value={sevFilter}
+              onChange={setSevFilter}
+              options={[
+                { id: "all", label: "All" },
+                { id: "CRITICAL", label: "CRITICAL" },
+                { id: "MAJOR", label: "MAJOR" },
+                { id: "MINOR", label: "MINOR" },
+              ]}
+            />
           </div>
-        )}
+        }
+      />
 
-        {/* Search */}
-        <div
-          className="flex items-center gap-2 px-3 rounded-xl mb-2.5"
-          style={{ background: "rgba(255,255,255,0.07)", border: "1px solid rgba(255,255,255,0.1)", height: 38 }}
-        >
-          <input
-            type="text"
-            placeholder="Search rule code, field, or description…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="flex-1 text-xs bg-transparent outline-none text-white placeholder:text-slate-500"
-          />
-        </div>
-
-        {/* Severity chips */}
-        <div className="flex gap-2">
-          {["all", "CRITICAL", "MAJOR", "MINOR"].map((s) => (
-            <button
-              key={s}
-              onClick={() => setSevFilter(s)}
-              className="px-3 py-1 rounded-full text-xs font-semibold cursor-pointer iris-press"
-              style={{
-                background: sevFilter === s ? "#a78bfa" : "rgba(255,255,255,0.07)",
-                color: sevFilter === s ? "#0d1b26" : "rgba(255,255,255,0.55)",
-              }}
-            >
-              {s === "all" ? "All" : s}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Rules list */}
-      <div className="flex-1 overflow-y-auto px-5 py-3 flex flex-col gap-3">
+      <div className="flex-1 overflow-y-auto overflow-x-hidden px-5 pt-3 pb-24 flex flex-col gap-3">
         {error && (
-          <div className="rounded-xl px-3.5 py-2 text-xs anim-pop" style={{ background: "rgba(248,113,113,0.15)", color: "#f87171" }}>
+          <Banner tone="fail" onDismiss={() => setError(null)}>
             {error}
-          </div>
+          </Banner>
         )}
 
         {loading ? (
-          <div className="flex flex-col gap-3">
-            {[0, 1, 2].map((i) => (
-              <div key={i} className="rounded-2xl p-4 iris-card-dark h-28 iris-skeleton-dark" />
-            ))}
-          </div>
+          <SkeletonListCard count={3} />
         ) : rules.length === 0 ? (
-          <div className="py-12 text-center text-xs" style={{ color: "rgba(255,255,255,0.4)" }}>
-            No rules match filter.
-          </div>
+          <EmptyState
+            title="No rules match filter"
+            description="Adjust the severity filter or search query, or publish a YAML ruleset."
+          />
         ) : (
-          rules.map((rule, idx) => {
-            const sevCfg = SEV_CFG[rule.severity] || SEV_CFG.MINOR;
-            return (
-              <div
-                key={rule.id}
-                className="rounded-2xl p-4 iris-card-dark anim-fade-up"
-                style={{ animationDelay: `${Math.min(idx, 8) * 35}ms` }}
-              >
-                <div className="flex items-center gap-2 flex-wrap mb-1.5">
-                  <span className="text-xs font-bold font-mono" style={{ color: "#4dd9f0" }}>
-                    {rule.rule_code}
-                  </span>
-                  <span className="px-2 py-0.5 rounded-full text-xs font-bold" style={{ background: sevCfg.bg, color: sevCfg.color }}>
-                    {rule.severity}
-                  </span>
-                  <span
-                    className="px-2 py-0.5 rounded-full text-xs font-semibold"
-                    style={{ background: "rgba(167,139,250,0.18)", color: "#a78bfa" }}
-                  >
-                    {rule.primitive}
-                  </span>
-                </div>
-                <p className="text-xs font-semibold text-white mb-1">Field: {rule.field_name}</p>
-                {rule.description && (
-                  <p className="text-xs leading-relaxed mb-2" style={{ color: "rgba(255,255,255,0.5)" }}>
-                    {rule.description}
-                  </p>
-                )}
-                <div className="flex items-center justify-between pt-2 text-xs" style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }}>
-                  <span className="font-mono truncate" style={{ color: "rgba(255,255,255,0.35)" }}>
-                    {JSON.stringify(rule.constraint_json)}
-                  </span>
-                  {rule.violations_30d > 0 && (
-                    <span className="flex-shrink-0 ml-2 font-semibold" style={{ color: "#f87171" }}>
-                      {rule.violations_30d} fail/30d
-                    </span>
-                  )}
-                </div>
+          rules.map((rule, idx) => (
+            <Card
+              key={rule.id}
+              className="anim-fade-up"
+              style={{ animationDelay: `${Math.min(idx, 8) * 30}ms` }}
+            >
+              <div className="flex items-center gap-2 flex-wrap mb-1.5">
+                <span className="t-caption font-bold font-mono" style={{ color: "var(--iris-brand)" }}>
+                  {rule.rule_code}
+                </span>
+                <Badge tone={SEV_TONE[rule.severity] || "neutral"}>{rule.severity}</Badge>
+                <Badge tone="info">{rule.primitive}</Badge>
               </div>
-            );
-          })
+              <p className="t-caption font-semibold mb-1" style={{ color: "var(--iris-ink-strong)" }}>
+                Field: {rule.field_name}
+              </p>
+              {rule.description && (
+                <p className="t-caption leading-relaxed mb-2" style={{ color: "var(--iris-ink-muted)" }}>
+                  {rule.description}
+                </p>
+              )}
+              <div
+                className="flex items-center justify-between pt-2 text-[11px]"
+                style={{ borderTop: "1px solid var(--iris-divider)" }}
+              >
+                <span className="font-mono truncate" style={{ color: "var(--iris-ink-subtle)" }}>
+                  {JSON.stringify(rule.constraint_json)}
+                </span>
+                {rule.violations_30d > 0 && (
+                  <span className="flex-shrink-0 ml-2 font-semibold tabular-nums" style={{ color: "var(--iris-fail-fg)" }}>
+                    {rule.violations_30d} fail/30d
+                  </span>
+                )}
+              </div>
+            </Card>
+          ))
         )}
       </div>
 
@@ -256,7 +287,9 @@ export default function AdminRulesScreen({ token, onNav, activeTab }: Props) {
           initialYaml={detail?.yaml_source || SAMPLE_YAML}
           onClose={() => setShowPublish(false)}
           onPublished={(rv) => {
-            setVersions((prev) => [rv, ...prev]);
+            const next = [rv, ...versions];
+            setVersions(next);
+            setCached("admin:rules", next);
             setSelectedVersionId(rv.id);
             setShowPublish(false);
           }}
@@ -288,8 +321,10 @@ function PublishYamlModal({
     setErr(null);
     try {
       const created = await api.compileYamlRule(token, yamlText);
+      triggerHaptic("success");
       onPublished(created);
     } catch (e2) {
+      triggerHaptic("error");
       setErr(e2 instanceof Error ? e2.message : "YAML compilation failed.");
     } finally {
       setBusy(false);
@@ -297,53 +332,31 @@ function PublishYamlModal({
   }
 
   return (
-    <div className="absolute inset-0 flex flex-col z-50" style={{ background: "rgba(0,0,0,0.75)" }}>
-      <div className="flex-1" onClick={onClose} />
-      <form
-        onSubmit={submit}
-        className="rounded-t-3xl flex flex-col"
-        style={{ background: "#0d1b26", border: "1px solid rgba(255,255,255,0.1)", maxHeight: "90%" }}
-      >
-        <div className="flex items-center justify-between px-5 py-4" style={{ borderBottom: "1px solid rgba(255,255,255,0.07)" }}>
-          <div>
-            <h3 className="font-bold text-white" style={{ fontFamily: "Outfit" }}>
-              Compile & Publish Rule Version
-            </h3>
-            <p className="text-xs" style={{ color: "rgba(255,255,255,0.4)" }}>
-              Bump version number before publishing
-            </p>
-          </div>
-          <button type="button" onClick={onClose} className="text-xs text-white opacity-60 cursor-pointer">
-            Close
-          </button>
-        </div>
-
-        <div className="p-5 flex flex-col gap-3 overflow-y-auto">
-          {err && (
-            <div className="rounded-xl px-3 py-2 text-xs" style={{ background: "rgba(248,113,113,0.15)", color: "#f87171" }}>
-              {err}
-            </div>
-          )}
-          <textarea
-            rows={14}
-            value={yamlText}
-            onChange={(e) => setYamlText(e.target.value)}
-            className="w-full p-3 rounded-xl text-xs font-mono outline-none text-white"
-            style={{ background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.12)" }}
-          />
-        </div>
-
-        <div className="px-5 pb-6 pt-3" style={{ borderTop: "1px solid rgba(255,255,255,0.07)" }}>
-          <button
-            type="submit"
-            disabled={busy || !yamlText.trim()}
-            className="w-full rounded-xl py-3.5 font-bold text-sm text-white cursor-pointer"
-            style={{ background: "linear-gradient(135deg,#7c3aed,#a78bfa)", fontFamily: "Outfit" }}
-          >
-            {busy ? "Compiling…" : "Compile & Publish YAML"}
-          </button>
-        </div>
+    <BottomSheet
+      title="Compile & Publish Rule Version"
+      subtitle="Bump version number before publishing"
+      maxHeight="90%"
+      onClose={onClose}
+      footer={
+        <Button type="submit" form="publish-yaml-form" fullWidth size="lg" loading={busy} disabled={!yamlText.trim()}>
+          Compile &amp; Publish YAML
+        </Button>
+      }
+    >
+      <form id="publish-yaml-form" onSubmit={submit} className="flex flex-col gap-3">
+        {err && (
+          <Banner tone="fail" onDismiss={() => setErr(null)}>
+            {err}
+          </Banner>
+        )}
+        <TextArea
+          rows={14}
+          value={yamlText}
+          onChange={(e) => setYamlText(e.target.value)}
+          className="font-mono text-xs"
+          aria-label="Rule set YAML definition"
+        />
       </form>
-    </div>
+    </BottomSheet>
   );
 }

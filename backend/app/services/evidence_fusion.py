@@ -9,34 +9,6 @@ MIN_AUTO_SELECT_CONF = 0.75
 COMPLEMENTARY_TEXT_FIELDS = {"manufacturer", "consumer_care"}
 
 
-def _merge_complementary_texts(items: list["FieldInput"]) -> tuple[str, float, list[str]]:
-    """Merge non-contradictory multi-part declarations (e.g. Mfg+Mkt by, Phone+Email)."""
-    cleaned: list[tuple[str, str, float]] = []
-    for item in sorted(items, key=lambda c: c.confidence, reverse=True):
-        val = (item.canonical_value or item.raw_value or "").strip()
-        if not val:
-            continue
-        norm = re.sub(r"[^a-z0-9]", "", val.lower())
-        if not norm:
-            continue
-        # Drop truncated/noisier duplicates whose alphanumeric sequence is already contained in a fuller match
-        is_subset = False
-        for idx, (_, existing_norm, existing_conf) in enumerate(cleaned):
-            if norm in existing_norm:
-                is_subset = True
-                break
-            if existing_norm in norm and item.confidence >= existing_conf - 0.15:
-                cleaned[idx] = (val, norm, item.confidence)
-                is_subset = True
-                break
-        if not is_subset:
-            cleaned.append((val, norm, item.confidence))
-
-    values = [v for v, _, _ in cleaned]
-    avg_conf = round(sum(c for _, _, c in cleaned) / len(cleaned), 4) if cleaned else 0.0
-    return " | ".join(values), avg_conf, values
-
-
 @dataclass(frozen=True)
 class FieldInput:
     field_name: str
@@ -50,6 +22,57 @@ class FieldInput:
     surface_layer: str
     status: str
     image_id: str | None = None
+    blur_score: float = 0.0
+
+
+def _candidate_weighted_score(cand: FieldInput) -> float:
+    """Deterministic score combining OCR confidence (85%) and normalized frame sharpness (15%)."""
+    norm_blur = min(1.0, max(0.0, float(cand.blur_score)) / 500.0)
+    return round(0.85 * float(cand.confidence) + 0.15 * norm_blur, 6)
+
+
+def _candidate_rank_key(cand: FieldInput) -> tuple[float, float, float, int, str, str]:
+    """Deterministic sort key so candidate ranking never depends on input iteration order."""
+    val = (cand.canonical_value or cand.raw_value or "").strip()
+    return (
+        _candidate_weighted_score(cand),
+        float(cand.confidence),
+        float(cand.blur_score),
+        len(val),
+        val,
+        cand.image_id or "",
+    )
+
+
+def _merge_complementary_texts(items: list[FieldInput]) -> tuple[str, float, list[str]]:
+    """Merge non-contradictory multi-part declarations using deterministic confidence + sharpness ranking."""
+    cleaned: list[tuple[str, str, FieldInput]] = []
+    for item in sorted(items, key=_candidate_rank_key, reverse=True):
+        val = (item.canonical_value or item.raw_value or "").strip()
+        if not val:
+            continue
+        norm = re.sub(r"[^a-z0-9]", "", val.lower())
+        if not norm:
+            continue
+
+        is_subset = False
+        for idx, (_, existing_norm, existing_item) in enumerate(cleaned):
+            if norm in existing_norm:
+                is_subset = True
+                break
+            if existing_norm in norm and (
+                item.confidence >= existing_item.confidence - 0.15
+                or _candidate_weighted_score(item) >= _candidate_weighted_score(existing_item) - 0.10
+            ):
+                cleaned[idx] = (val, norm, item)
+                is_subset = True
+                break
+        if not is_subset:
+            cleaned.append((val, norm, item))
+
+    values = [v for v, _, _ in cleaned]
+    avg_conf = round(sum(c.confidence for _, _, c in cleaned) / len(cleaned), 4) if cleaned else 0.0
+    return " | ".join(values), avg_conf, values
 
 
 @dataclass(frozen=True)
@@ -78,14 +101,15 @@ class FusionOutput:
 
 
 def _deduplicate_candidates(field_name: str, items: list[FieldInput]) -> list[FieldInput]:
-    """Stage 1: Merge duplicate candidates on the same surface layer.
+    """Stage 1: Deterministically merge duplicate candidates on the same surface layer.
 
-    Numeric/date fields require exact canonical equality (so 100.00 vs 120.00 are never merged);
-    free-text fields allow Levenshtein <= 1.
+    Inputs are pre-sorted by weighted OCR confidence + frame blur_score descending so clustering
+    and representative selection are strictly independent of input list order.
     """
     exact_fields = {"mrp", "net_quantity", "manufacture_date", "expiry_date", "font_height_mm"}
+    sorted_items = sorted(items, key=_candidate_rank_key, reverse=True)
     clusters: list[FieldInput] = []
-    for cand in items:
+    for cand in sorted_items:
         cval = (cand.canonical_value or cand.raw_value).strip()
         merged = False
         for idx, existing in enumerate(clusters):
@@ -97,7 +121,7 @@ def _deduplicate_candidates(field_name: str, items: list[FieldInput]) -> list[Fi
             else:
                 is_same = levenshtein_distance(cval, eval_str) <= 1
             if is_same:
-                if cand.confidence > existing.confidence:
+                if _candidate_rank_key(cand) > _candidate_rank_key(existing):
                     clusters[idx] = cand
                 merged = True
                 break
@@ -136,9 +160,15 @@ def fuse_multi_image_evidence(
     immediate_violation: str | None = None
     has_unresolved_conflict = False
 
-    for field_name, raw_cands in by_field.items():
+    for field_name, unsorted_cands in by_field.items():
+        raw_cands = sorted(unsorted_cands, key=_candidate_rank_key, reverse=True)
+
         # Check for immediate field-level violations from Stage 4
-        non_compliant = [c for c in raw_cands if c.status in ("NON_STANDARD_UNIT_DECLARATION", "POST_DATED_PACKAGING", "NON_COMPLIANT")]
+        non_compliant = [
+            c
+            for c in raw_cands
+            if c.status in ("NON_STANDARD_UNIT_DECLARATION", "POST_DATED_PACKAGING", "NON_COMPLIANT")
+        ]
         if non_compliant:
             first_bad = non_compliant[0]
             immediate_violation = immediate_violation or first_bad.status
@@ -253,8 +283,8 @@ def fuse_multi_image_evidence(
                 )
                 continue
 
-        # Stage 4: Confidence Delta Check
-        ranked = sorted(deduped, key=lambda c: c.confidence, reverse=True)
+        # Stage 4: Confidence Delta Check with deterministic weighted tie-breaking
+        ranked = sorted(deduped, key=_candidate_rank_key, reverse=True)
         top1, top2 = ranked[0], ranked[1]
         delta_conf = top1.confidence - top2.confidence
         if delta_conf > CONF_DELTA_AUTO_SELECT and top1.confidence >= MIN_AUTO_SELECT_CONF:

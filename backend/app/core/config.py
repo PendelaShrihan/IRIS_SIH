@@ -35,6 +35,13 @@ class Settings(BaseSettings):
     MAX_IMAGE_SIZE_BYTES: int = 15 * 1024 * 1024
     MIN_PASSING_FRAMES: int = 6
 
+    # Stage 1 Image Quality Gate (scale-invariant tiled blur & glare bounds)
+    BLUR_REFERENCE_WIDTH_PX: int = 1000
+    BLUR_PATCH_GRID_SIZE: int = 8
+    BLUR_PATCH_PERCENTILE: float = 85.0
+    BLUR_HARD_THRESHOLD: float = 25.0
+    BLUR_SOFT_THRESHOLD: float = 100.0
+
     CORS_ORIGINS: str = (
         "http://localhost:3000,http://localhost:5173,"
         "http://127.0.0.1:3000,http://127.0.0.1:5173,"

@@ -1,4 +1,5 @@
 from datetime import datetime
+import logging
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
@@ -12,6 +13,7 @@ from app.models import BarcodeRegistry, ConsumerComplaint, Inspection, User
 from app.services.evidence_fusion import FieldInput, fuse_multi_image_evidence
 from app.services.evidence_gate import evaluate_evidence_gate
 from app.services.field_extractor import extract_fields_from_tokens
+from app.services.image_preprocess import preprocess_image
 from app.services.image_quality import assess_image_quality
 from app.services.ocr_pipeline import run_cascade_ocr
 from app.services.product_classifier import classify_product
@@ -19,6 +21,7 @@ from app.services.rule_evaluator import evaluate_rules_ast
 from app.services.rule_selector import select_rule_version
 
 router = APIRouter(prefix="/consumer", tags=["consumer"])
+logger = logging.getLogger(__name__)
 
 ALLOWED_MIME_TYPES = {"image/jpeg", "image/png", "image/webp"}
 
@@ -107,6 +110,11 @@ async def consumer_scan_product(
 
         qa = assess_image_quality(data)
         if not qa.passed:
+            logger.info(
+                "Consumer QA flagged: blur_score=%.2f failed_metric=%s",
+                qa.blur_score,
+                qa.failed_metric,
+            )
             return ConsumerScanOut(
                 barcode=clean_barcode,
                 status="REVIEW_REQUIRED",
@@ -117,8 +125,18 @@ async def consumer_scan_product(
                 violations=[],
             )
 
-        # Run OCR on original color bytes (neural PP-OCR performs better on full-color pouches than binary Sauvola)
-        ocr_out = run_cascade_ocr(data)
+        prep = preprocess_image(data)
+        ocr_input_bytes = prep.image_bytes if (prep.success and prep.image_bytes is not None) else data
+        ocr_out = run_cascade_ocr(ocr_input_bytes)
+        logger.info(
+            "Consumer scan OCR: blur_score=%.2f failed_metric=%s warnings=%s ocr_backend=%s tier=%s conf=%.4f",
+            qa.blur_score,
+            qa.failed_metric,
+            list(qa.warnings),
+            ocr_out.ocr_backend,
+            ocr_out.tier,
+            ocr_out.mean_confidence,
+        )
         if ocr_out.status == "OCR_FAILED":
             return ConsumerScanOut(
                 barcode=clean_barcode,
@@ -147,6 +165,7 @@ async def consumer_scan_product(
                 bbox_norm=c.bbox_norm,
                 surface_layer=c.surface_layer,
                 status=c.violation_flag or c.status,
+                blur_score=qa.blur_score,
             )
             for c in extracted
         ]

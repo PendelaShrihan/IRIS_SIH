@@ -40,6 +40,11 @@ def run_evaluation_pipeline(
         if not all_texts:
             all_texts = [ef.raw_value for ef in insp.extracted_fields if ef.raw_value]
 
+        img_blur_map: dict[str, float] = {
+            img.id: float((img.quality_metrics or {}).get("blur_score") or 0.0)
+            for img in insp.images
+        }
+
         field_inputs = [
             FieldInput(
                 field_name=ef.field_name,
@@ -53,6 +58,7 @@ def run_evaluation_pipeline(
                 surface_layer=ef.surface_layer,
                 status=ef.status,
                 image_id=ef.image_id,
+                blur_score=img_blur_map.get(ef.image_id or "", 0.0),
             )
             for ef in insp.extracted_fields
         ]

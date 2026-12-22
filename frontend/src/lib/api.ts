@@ -1,5 +1,23 @@
-export const API_BASE_URL =
+const CONFIGURED_API_BASE_URL =
   process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000/api/v1";
+
+export const API_BASE_URL = CONFIGURED_API_BASE_URL;
+
+export function getApiBaseUrl(): string {
+  if (typeof window !== "undefined") {
+    const isCapacitor =
+      window.location.protocol === "capacitor:" ||
+      window.location.protocol === "ionic:" ||
+      "Capacitor" in window;
+    const isLocalHost =
+      window.location.hostname === "localhost" ||
+      window.location.hostname === "127.0.0.1";
+    if (!isCapacitor && !isLocalHost && CONFIGURED_API_BASE_URL.includes("localhost")) {
+      return `${window.location.origin}/api/v1`;
+    }
+  }
+  return CONFIGURED_API_BASE_URL;
+}
 
 export type BackendRole = "ADMIN" | "OFFICER" | "AUDITOR" | "CONSUMER";
 
@@ -450,7 +468,7 @@ async function request<T>(
     headers.set("Content-Type", "application/json");
   }
 
-  const res = await fetch(`${API_BASE_URL}${path}`, { ...init, headers });
+  const res = await fetch(`${getApiBaseUrl()}${path}`, { ...init, headers });
   if (!res.ok) {
     if (res.status === 401 && token && unauthorizedHandler) {
       unauthorizedHandler();
@@ -520,7 +538,7 @@ export const api = {
     variant: "raw" | "preprocessed" = "raw"
   ): Promise<string> => {
     const res = await fetch(
-      `${API_BASE_URL}/inspections/${inspectionId}/images/${imageId}/file?variant=${variant}`,
+      `${getApiBaseUrl()}/inspections/${inspectionId}/images/${imageId}/file?variant=${variant}`,
       { headers: { Authorization: `Bearer ${token}` } }
     );
     if (!res.ok) throw new ApiError(res.status, `Failed to load image (${res.status})`);

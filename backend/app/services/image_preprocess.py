@@ -61,8 +61,12 @@ def _rotate_image(img: np.ndarray, angle_deg: float) -> np.ndarray:
     )
 
 
-def _sauvola_binarize(gray: np.ndarray, window_size: int = 25, k: float = 0.2, r: float = 128.0) -> np.ndarray:
+def sauvola_binarize(gray: np.ndarray, window_size: int = 25, k: float = 0.2, r: float = 128.0) -> np.ndarray:
     """Fast O(HW) Sauvola adaptive binarization using integral images."""
+    if gray.size == 0:
+        return gray
+    if window_size % 2 == 0:
+        window_size += 1
     pad = window_size // 2
     padded = cv2.copyMakeBorder(gray, pad, pad, pad, pad, cv2.BORDER_REPLICATE).astype(np.float64)
     integral = cv2.integral(padded)
@@ -88,8 +92,16 @@ def _sauvola_binarize(gray: np.ndarray, window_size: int = 25, k: float = 0.2, r
     return binary
 
 
+_sauvola_binarize = sauvola_binarize
+
+
 def preprocess_image(image_bytes: bytes) -> PreprocessResult:
-    """Stage 2 Fixed Ordered Pipeline: Deskew -> Upscale -> CLAHE -> Bilateral -> Sauvola."""
+    """Stage 2 Fixed Ordered Pipeline: Deskew -> 1200px Upscale -> CLAHE Color Normalization.
+
+    Produces a deskewed, 1200px-normalized, CLAHE-enhanced color image optimal for
+    neural Tier-1 OCR (RapidOCR / PaddleOCR). Sauvola binarization is reserved for
+    low-confidence ROI Variant A and Tesseract fallback in Stage 3.
+    """
     img = decode_image_bytes(image_bytes)
     if img is None:
         return PreprocessResult(
@@ -125,34 +137,27 @@ def preprocess_image(image_bytes: bytes) -> PreprocessResult:
     lab_clahe = cv2.merge((l_clahe, a_chan, b_chan))
     img_clahe = cv2.cvtColor(lab_clahe, cv2.COLOR_LAB2BGR)
 
-    # 4. Denoising & edge preservation (Bilateral filter)
-    denoised = cv2.bilateralFilter(img_clahe, d=9, sigmaColor=75, sigmaSpace=75)
-
-    # 5. Adaptive binarization (Sauvola)
-    gray_denoised = cv2.cvtColor(denoised, cv2.COLOR_BGR2GRAY)
-    binarized = _sauvola_binarize(gray_denoised)
-
-    # Sanity check: ensure binarized output is not completely blank
-    if np.std(binarized) < 1.0:
+    # Sanity check: ensure enhanced output is not completely uniform/blank
+    if np.std(cv2.cvtColor(img_clahe, cv2.COLOR_BGR2GRAY)) < 1.0:
         return PreprocessResult(
             success=False,
             image_bytes=None,
             deskew_angle_deg=round(skew_angle, 2),
             upscaled=upscaled,
-            width=binarized.shape[1],
-            height=binarized.shape[0],
+            width=img_clahe.shape[1],
+            height=img_clahe.shape[0],
             reason="PREPROCESSING_FAILED_BLANK",
         )
 
-    ok, encoded = cv2.imencode(".png", binarized)
+    ok, encoded = cv2.imencode(".png", img_clahe)
     if not ok:
         return PreprocessResult(
             success=False,
             image_bytes=None,
             deskew_angle_deg=round(skew_angle, 2),
             upscaled=upscaled,
-            width=binarized.shape[1],
-            height=binarized.shape[0],
+            width=img_clahe.shape[1],
+            height=img_clahe.shape[0],
             reason="PREPROCESSING_FAILED_ENCODE",
         )
 
@@ -161,6 +166,6 @@ def preprocess_image(image_bytes: bytes) -> PreprocessResult:
         image_bytes=encoded.tobytes(),
         deskew_angle_deg=round(skew_angle, 2),
         upscaled=upscaled,
-        width=binarized.shape[1],
-        height=binarized.shape[0],
+        width=img_clahe.shape[1],
+        height=img_clahe.shape[0],
     )

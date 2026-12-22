@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { api, setUnauthorizedHandler, type AuthSession, type UserOut } from "@/lib/api";
+import { clearCache } from "@/lib/cache";
 import { useTheme } from "@/lib/theme";
 import type { AdminTab, NavTab, Screen } from "@/types/navigation";
 import LoginScreen from "@/screens/LoginScreen";
@@ -31,6 +32,7 @@ export default function HomePage() {
     } catch {
       /* ignore */
     }
+    clearCache();
     setToken(null);
     setUser(null);
     setActiveInspectionId(null);
@@ -72,34 +74,38 @@ export default function HomePage() {
       .finally(() => setHydrating(false));
   }, []);
 
-  async function handleLoginSuccess(session: AuthSession) {
+  function routeByRole(role: AuthSession["role"]): Screen {
+    if (role === "ADMIN") return "admin.dashboard";
+    if (role === "CONSUMER") return "consumer";
+    return "scanner";
+  }
+
+  function handleLoginSuccess(session: AuthSession) {
     try {
       localStorage.setItem(TOKEN_STORAGE_KEY, session.access_token);
     } catch {
       /* ignore */
     }
+    clearCache();
     setToken(session.access_token);
-    try {
-      const me = await api.getMe(session.access_token);
-      setUser(me);
-      if (me.role === "ADMIN") setScreen("admin.dashboard");
-      else if (me.role === "CONSUMER") setScreen("consumer");
-      else setScreen("scanner");
-    } catch {
-      setUser({
-        id: session.user_id,
-        email: "",
-        full_name: session.full_name,
-        role: session.role,
-        zone: null,
-        is_active: true,
-        scan_count: 0,
-        created_at: new Date().toISOString(),
+    setUser({
+      id: session.user_id,
+      email: "",
+      full_name: session.full_name,
+      role: session.role,
+      zone: null,
+      is_active: true,
+      scan_count: 0,
+      created_at: new Date().toISOString(),
+    });
+    setScreen(routeByRole(session.role));
+
+    api
+      .getMe(session.access_token)
+      .then((me) => setUser(me))
+      .catch(() => {
+        /* keep instant session user fallback */
       });
-      if (session.role === "ADMIN") setScreen("admin.dashboard");
-      else if (session.role === "CONSUMER") setScreen("consumer");
-      else setScreen("scanner");
-    }
   }
 
   function openInspectionResult(id: string) {
@@ -114,39 +120,37 @@ export default function HomePage() {
     if (user && user.role !== "CONSUMER") setScreen(tab as Screen);
   };
 
-  const { resolved } = useTheme();
-  const isAdminScreen = screen.startsWith("admin.");
-  const isDarkShell = isAdminScreen || resolved === "dark";
+  useTheme();
 
   return (
     <div className="min-h-dvh flex items-center justify-center p-0 sm:p-6 iris-stage">
       <div
-        className="relative overflow-hidden transition-colors duration-300 w-full h-dvh sm:w-[390px] sm:h-[844px] rounded-none sm:rounded-[44px]"
+        className="relative overflow-hidden w-full h-dvh sm:w-[390px] sm:h-[844px] rounded-none sm:rounded-[var(--radius-shell)]"
         style={{
-          background: isAdminScreen ? "#0b1721" : "var(--iris-bg)",
-          border: isDarkShell ? "1px solid rgba(77,217,240,0.22)" : "1px solid rgba(148,163,184,0.45)",
-          boxShadow: isDarkShell
-            ? "0 30px 70px -18px rgba(5,16,26,0.65), 0 0 0 6px rgba(15,23,42,0.22), inset 0 1px 0 rgba(255,255,255,0.08)"
-            : "0 28px 65px -16px rgba(10,61,71,0.22), 0 0 0 6px rgba(255,255,255,0.55), inset 0 1px 0 rgba(255,255,255,0.9)",
+          background: "var(--iris-bg)",
+          border: "1px solid var(--iris-border)",
+          boxShadow: "var(--iris-shadow-shell)",
+          transition:
+            "background-color var(--dur-base) var(--ease-standard), border-color var(--dur-base) var(--ease-standard)",
         }}
       >
         {hydrating ? (
           <div className="flex flex-col items-center justify-center h-full gap-3.5 anim-pop">
             <div
-              className="w-14 h-14 rounded-2xl flex items-center justify-center text-white font-bold shadow-lg"
+              className="w-12 h-12 rounded-[var(--radius-md)] flex items-center justify-center font-bold t-body"
               style={{
-                background: "linear-gradient(135deg,#0f5f6e,#1a7f92)",
-                fontFamily: "var(--font-display)",
-                boxShadow: "0 12px 28px -8px rgba(15,95,110,0.55)",
+                background: "var(--iris-accent)",
+                color: "var(--iris-accent-fg)",
+                border: "1px solid var(--iris-border)",
               }}
             >
               LM
             </div>
             <div className="flex flex-col items-center gap-1.5">
-              <p className="text-xs font-semibold tracking-tight" style={{ color: "var(--iris-ink-strong)" }}>
+              <p className="t-caption font-medium" style={{ color: "var(--iris-ink-strong)" }}>
                 Calibrating IRIS Terminal…
               </p>
-              <div className="w-28 h-1 rounded-full overflow-hidden bg-slate-200">
+              <div className="w-28 h-1 rounded-[var(--radius-pill)] overflow-hidden" style={{ background: "var(--iris-track)" }}>
                 <div className="h-full w-full iris-skeleton" />
               </div>
             </div>

@@ -53,6 +53,82 @@ MONTH_MAP = {
     "oct": 10, "october": 10, "nov": 11, "november": 11, "dec": 12, "december": 12,
 }
 
+_OCR_DIGIT_TRANS = str.maketrans({
+    "O": "0",
+    "o": "0",
+    "Q": "0",
+    "D": "0",
+    "I": "1",
+    "l": "1",
+    "|": "1",
+    "S": "5",
+    "s": "5",
+    "B": "8",
+    "Z": "2",
+    "z": "2",
+})
+_CONFUSION_DIGIT_CHARS = set("0123456789OoQDIIl|SsBZz")
+
+
+def _translate_numeric_span(span: str, *, allow_all_confusion: bool = False) -> str:
+    """Map visual OCR confusions (O->0, I/l->1, S->5, B->8, Z->2) only inside numeric spans."""
+    has_digit = any(ch.isdigit() for ch in span)
+    if not has_digit and not allow_all_confusion:
+        return span
+    return span.translate(_OCR_DIGIT_TRANS)
+
+
+def normalize_numeric_ocr_span(text: str, *, field_scope: str = "generic") -> str:
+    """Field-scoped OCR numeric confusion normalizer for MRP, net weight, FSSAI, barcode, and dates."""
+    if not text:
+        return text
+
+    if field_scope == "net_quantity":
+        unit_pat = (
+            r"(?P<num>[0-9OoQDIl|SsBZz]+(?:[.,][0-9OoQDIl|SsBZz]+)?)"
+            r"(?P<gap>\s*)(?P<unit>fl\s*oz|lbs|lb|oz|kgs?|kilograms?|gms?|grams?|g|"
+            r"ml|millilit(?:res|ers)|ltrs?|lit(?:res|ers|re|er)|l|units?|pcs|N)\b"
+        )
+        def _repl_qty(m: re.Match[str]) -> str:
+            num_raw = m.group("num").replace(",", ".")
+            fixed = _translate_numeric_span(num_raw, allow_all_confusion=num_raw in {"l", "I"})
+            return f"{fixed}{m.group('gap')}{m.group('unit')}"
+        out = re.sub(unit_pat, _repl_qty, text, flags=re.IGNORECASE)
+        if out != text:
+            return out
+        return re.sub(r"\b[0-9OoQDIl|SsBZz]+(?:[.,][0-9OoQDIl|SsBZz]+)?\b", lambda m: _translate_numeric_span(m.group(0)), text)
+
+    if field_scope in ("date", "manufacture_date", "expiry_date"):
+        def _repl_date_part(m: re.Match[str]) -> str:
+            seg = m.group(0)
+            if seg.isalpha() and len(seg) >= 3 and seg.lower() in MONTH_MAP:
+                return seg
+            return _translate_numeric_span(seg)
+        # Normalize day/year numeric tokens around separators while keeping 3+ letter month words intact
+        out = re.sub(
+            r"(?<!\w)([0-9OoQDIl|SsBZz]{1,4})(?=[-/\s.])|(?<=[-/\s.])([0-9OoQDIl|SsBZz]{2,4})(?!\w)",
+            lambda m: _repl_date_part(m),
+            text,
+        )
+        return out
+
+    if field_scope in ("barcode", "fssai"):
+        def _repl_code(m: re.Match[str]) -> str:
+            seg = m.group(0)
+            digit_ratio = sum(ch.isdigit() for ch in seg) / float(len(seg))
+            if digit_ratio >= 0.5:
+                return seg.translate(_OCR_DIGIT_TRANS)
+            return seg
+        return re.sub(r"\b[0-9OoQDIl|SsBZz]{8,16}\b", _repl_code, text)
+
+    if field_scope == "mrp":
+        def _repl_mrp(m: re.Match[str]) -> str:
+            seg = m.group(0).replace(",", "")
+            return _translate_numeric_span(seg)
+        return re.sub(r"[0-9OoQDIl|SsBZz]+(?:[.,][0-9OoQDIl|SsBZz]{1,2})?", _repl_mrp, text)
+
+    return re.sub(r"\b[0-9OoQDIl|SsBZz]+(?:[.,][0-9OoQDIl|SsBZz]+)?\b", lambda m: _translate_numeric_span(m.group(0)), text)
+
 
 @dataclass(frozen=True)
 class NormalizedToken:
@@ -221,16 +297,19 @@ def _find_spatial_value(
             continue
         if _is_non_value_header(cand.text):
             continue
-        if is_numeric and not any(ch.isdigit() for ch in cand.text):
-            continue
+        if is_numeric:
+            norm_scope = field_name or "generic"
+            if not any(ch.isdigit() for ch in normalize_numeric_ocr_span(cand.text, field_scope=norm_scope)):
+                continue
         if field_name == "mrp" and re.search(r"\d{5,}/", cand.text):
             continue
         if field_name in ("manufacture_date", "expiry_date"):
             if re.search(r"(?:fssai|lic\s*[:.]?\s*no)", cand.text, re.IGNORECASE):
                 continue
+            cand_date_text = normalize_numeric_ocr_span(cand.text, field_scope="date")
             if not re.search(
                 r"(\d{1,2}[-/]\d{2,4}|\d{1,2}[-/\s.][A-Za-z0-9]{3,9}[-/\s.]\d{2,4}|20\d{2}|[A-Za-z]{3,9}\s+20\d{2})",
-                cand.text,
+                cand_date_text,
             ):
                 continue
 
@@ -265,10 +344,11 @@ def _find_spatial_value(
 
 
 def normalize_mrp(raw: str) -> tuple[str | None, str | None, str, str | None]:
-    m_lead = re.match(r"^\s*(\d+(?:\.\d{1,2})?)\s*[:;]?\s*(?:Rs\.?|₹|U[S5]P)\b", raw, re.IGNORECASE)
-    m = m_lead or re.search(r"(?:Rs\.?|₹|\bMRP\b)\s*[.:/-]?\s*(\d+(?:\.\d{1,2})?)", raw, re.IGNORECASE)
+    cleaned = normalize_numeric_ocr_span(raw, field_scope="mrp")
+    m_lead = re.match(r"^\s*(\d+(?:\.\d{1,2})?)\s*[:;]?\s*(?:Rs\.?|₹|U[S5]P)\b", cleaned, re.IGNORECASE)
+    m = m_lead or re.search(r"(?:Rs\.?|₹|\bMRP\b)\s*[.:/-]?\s*(\d+(?:\.\d{1,2})?)", cleaned, re.IGNORECASE)
     if not m:
-        m = re.search(r"(\d+(?:\.\d{1,2})?)", raw)
+        m = re.search(r"(\d+(?:\.\d{1,2})?)", cleaned)
     if not m:
         return None, None, "MISSING", None
     val = f"{float(m.group(1)):.2f}"
@@ -276,14 +356,15 @@ def normalize_mrp(raw: str) -> tuple[str | None, str | None, str, str | None]:
 
 
 def normalize_net_quantity(raw: str) -> tuple[str | None, str | None, float | None, str | None, str, str | None]:
+    cleaned = normalize_numeric_ocr_span(raw, field_scope="net_quantity")
     m = re.search(
         r"(\d+(?:\.\d+)?)\s*(fl\s*oz|lbs|lb|oz|kg|kgs|kilograms|gms|gm|grams|gram|g|ml|millilitres|milliliters|ltrs|ltr|litres|liters|litre|liter|l|units|unit|pcs|N)\b",
-        raw,
+        cleaned,
         re.IGNORECASE,
     )
     if not m:
         # Check if numeric is present without unit
-        num_only = re.search(r"\b(\d+(?:\.\d+)?)\b", raw)
+        num_only = re.search(r"\b(\d+(?:\.\d+)?)\b", cleaned)
         if num_only:
             return num_only.group(1), None, None, None, "NON_COMPLIANT", "NON_STANDARD_UNIT_DECLARATION"
         return None, None, None, None, "MISSING", None
@@ -313,24 +394,54 @@ def _parse_month_token(tok: str) -> int | None:
     t = tok.strip().lower()
     if t in MONTH_MAP:
         return MONTH_MAP[t]
-    if len(t) == 3:
-        mapped = t.translate(str.maketrans({"5": "s", "0": "o", "1": "i", "2": "z", "8": "b"}))
-        if mapped in MONTH_MAP:
-            return MONTH_MAP[mapped]
-        if any(ch.isdigit() for ch in t):
-            short_months = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
-            close = [m for m in short_months if levenshtein_distance(mapped, m) == 1]
-            if len(close) == 1:
-                return MONTH_MAP[close[0]]
+    mapped = t.translate(str.maketrans({"5": "s", "0": "o", "1": "i", "2": "z", "8": "b"}))
+    if mapped in MONTH_MAP:
+        return MONTH_MAP[mapped]
+    short_months = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+    if len(mapped) == 2:
+        prefix_matches = [m for m in short_months if m.startswith(mapped)]
+        if len(prefix_matches) == 1:
+            return MONTH_MAP[prefix_matches[0]]
+    if len(t) == 3 and any(ch.isdigit() for ch in t):
+        close = [m for m in short_months if levenshtein_distance(mapped, m) == 1]
+        if len(close) == 1:
+            return MONTH_MAP[close[0]]
+    return None
+
+
+def _valid_gs1_check_digit(digits: str) -> bool:
+    """Validate standard GS1 Mod-10 check digit for 12/13/14-digit barcodes."""
+    if len(digits) not in (12, 13, 14) or not digits.isdigit():
+        return False
+    body = [int(ch) for ch in digits[:-1]]
+    total = sum(d * (3 if idx % 2 == 0 else 1) for idx, d in enumerate(reversed(body)))
+    return ((10 - (total % 10)) % 10) == int(digits[-1])
+
+
+def normalize_barcode_digits(digits: str) -> str | None:
+    """Normalize OCR-read barcode digit sequences, trimming single edge guard-bar artifacts ('1'/'7')."""
+    if not digits.isdigit():
+        return None
+    if 12 <= len(digits) <= 14:
+        return digits
+    if len(digits) == 15:
+        for cand in (digits[:-1], digits[1:], digits[:-2], digits[1:-1], digits[2:]):
+            if _valid_gs1_check_digit(cand):
+                return cand
+        if digits[-1] in ("1", "7"):
+            return digits[:-1]
+        if digits[0] in ("1", "7"):
+            return digits[1:]
     return None
 
 
 def normalize_date(raw: str, *, forbid_future: bool = False, today: date | None = None) -> tuple[str | None, str, str | None]:
     ref_today = today or date.today()
+    cleaned = normalize_numeric_ocr_span(raw, field_scope="date")
     iso_val: str | None = None
 
     # ISO YYYY-MM-DD
-    m_iso = re.search(r"\b(20\d{2})[-/](\d{1,2})[-/](\d{1,2})\b", raw)
+    m_iso = re.search(r"\b(20\d{2})[-/](\d{1,2})[-/](\d{1,2})\b", cleaned)
     if m_iso:
         y, mo, d = int(m_iso.group(1)), int(m_iso.group(2)), int(m_iso.group(3))
         try:
@@ -338,9 +449,9 @@ def normalize_date(raw: str, *, forbid_future: bool = False, today: date | None 
         except ValueError:
             iso_val = None
 
-    # DD/MMM/YY or DD-MMM-YYYY (handles dot-matrix OCR like 19/SEP/26 or 19/5ER/26)
+    # DD/MMM/YY or DD-MMM-YYYY (handles dot-matrix OCR like 19/SEP/26, 19/5ER/26, or 19/5E/27)
     if iso_val is None:
-        m_dmomy = re.search(r"\b(\d{1,2})[-/\s.]([A-Za-z0-9]{3,9})[-/\s.](\d{2,4})\b", raw)
+        m_dmomy = re.search(r"\b(\d{1,2})[-/\s.]([A-Za-z0-9]{2,9})[-/\s.](\d{2,4})\b", cleaned)
         if m_dmomy and not m_dmomy.group(2).isdigit():
             d = int(m_dmomy.group(1))
             mo = _parse_month_token(m_dmomy.group(2))
@@ -355,7 +466,7 @@ def normalize_date(raw: str, *, forbid_future: bool = False, today: date | None 
 
     # DD/MM/YYYY or MM/YYYY
     if iso_val is None:
-        m_dmy = re.search(r"\b(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})\b", raw)
+        m_dmy = re.search(r"\b(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})\b", cleaned)
         if m_dmy:
             d, mo, y = int(m_dmy.group(1)), int(m_dmy.group(2)), int(m_dmy.group(3))
             if y < 100:
@@ -366,14 +477,14 @@ def normalize_date(raw: str, *, forbid_future: bool = False, today: date | None 
                 iso_val = None
 
     if iso_val is None:
-        m_my = re.search(r"\b(\d{1,2})[-/](20\d{2})\b", raw)
+        m_my = re.search(r"\b(\d{1,2})[-/](20\d{2})\b", cleaned)
         if m_my:
             mo, y = int(m_my.group(1)), int(m_my.group(2))
             if 1 <= mo <= 12:
                 iso_val = date(y, mo, 1).isoformat()
 
     if iso_val is None:
-        m_mon = re.search(r"\b([A-Za-z]{3,9})\s+(20\d{2})\b", raw)
+        m_mon = re.search(r"\b([A-Za-z]{3,9})\s+(20\d{2})\b", cleaned)
         if m_mon:
             mo = MONTH_MAP.get(m_mon.group(1).lower())
             y = int(m_mon.group(2))
@@ -413,7 +524,7 @@ def extract_fields_from_tokens(
 
     # Collect known FSSAI / Lic license regions and digit strings so cropped license tokens aren't misread as barcodes
     lic_digit_strings = [
-        re.sub(r"\D", "", tok.text)
+        re.sub(r"\D", "", normalize_numeric_ocr_span(tok.text, field_scope="fssai"))
         for tok in filtered
         if re.search(r"(?:fssai|fssa['`]?|lic\s*[:.]?\s*no|\blic\b)", tok.text, re.IGNORECASE)
     ]
@@ -438,11 +549,15 @@ def extract_fields_from_tokens(
         line_joined = " ".join(t.text for t in line)
         if re.search(r"(?:fssai|fssa['`]?|lic\s*[:.]?\s*no|\blic\b)", line_joined, re.IGNORECASE):
             continue
-        digit_parts = [t for t in line if re.fullmatch(r"\d{4,10}", t.text)]
+        digit_parts = [
+            (t, normalize_numeric_ocr_span(t.text, field_scope="barcode").strip())
+            for t in line
+        ]
+        digit_parts = [(t, norm_p) for t, norm_p in digit_parts if re.fullmatch(r"\d{4,10}", norm_p)]
         if len(digit_parts) >= 2:
-            merged_digits = "".join(t.text for t in digit_parts)
-            if 12 <= len(merged_digits) <= 14 and merged_digits not in seen_barcodes:
-                if _is_fssai_number(merged_digits, digit_parts[0]):
+            merged_digits = normalize_barcode_digits("".join(norm_p for _, norm_p in digit_parts))
+            if merged_digits and merged_digits not in seen_barcodes:
+                if _is_fssai_number(merged_digits, digit_parts[0][0]):
                     continue
                 seen_barcodes.add(merged_digits)
                 candidates.append(
@@ -453,25 +568,27 @@ def extract_fields_from_tokens(
                         unit=None,
                         si_base_value=None,
                         si_base_unit=None,
-                        confidence=min(t.confidence for t in digit_parts),
-                        bbox_norm=digit_parts[0].bbox_norm,
-                        surface_layer=digit_parts[0].surface_layer,
+                        confidence=min(t.confidence for t, _ in digit_parts),
+                        bbox_norm=digit_parts[0][0].bbox_norm,
+                        surface_layer=digit_parts[0][0].surface_layer,
                         status="VALID",
                     )
                 )
     for tok in filtered:
         if re.search(r"(?:fssai|fssa['`]?|lic\s*[:.]?\s*no|\blic\b)", tok.text, re.IGNORECASE):
             continue
-        m_bar = re.search(r"\b(\d{12,14})\b", tok.text)
-        if m_bar and m_bar.group(1) not in seen_barcodes:
-            if _is_fssai_number(m_bar.group(1), tok):
+        tok_barcode_norm = normalize_numeric_ocr_span(tok.text, field_scope="barcode")
+        m_bar = re.search(r"\b(\d{12,15})\b", tok_barcode_norm)
+        norm_bar = normalize_barcode_digits(m_bar.group(1)) if m_bar else None
+        if norm_bar and norm_bar not in seen_barcodes:
+            if _is_fssai_number(norm_bar, tok):
                 continue
-            seen_barcodes.add(m_bar.group(1))
+            seen_barcodes.add(norm_bar)
             candidates.append(
                 ExtractedFieldCandidate(
                     field_name="barcode",
-                    raw_value=m_bar.group(1),
-                    canonical_value=m_bar.group(1),
+                    raw_value=norm_bar,
+                    canonical_value=norm_bar,
                     unit=None,
                     si_base_value=None,
                     si_base_unit=None,
@@ -505,8 +622,9 @@ def extract_fields_from_tokens(
                 if field_name == "consumer_care":
                     has_inline_val = _has_contact_details(stripped)
                 else:
+                    norm_stripped = normalize_numeric_ocr_span(stripped, field_scope=field_name) if is_numeric_field else stripped
                     has_inline_val = (
-                        any(ch.isdigit() for ch in stripped)
+                        any(ch.isdigit() for ch in norm_stripped)
                         if is_numeric_field
                         else (len(stripped) >= 2 and any(ch.isalnum() for ch in stripped))
                     )
