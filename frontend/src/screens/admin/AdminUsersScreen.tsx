@@ -1,6 +1,26 @@
+"use client";
+
 import { useCallback, useEffect, useState } from "react";
 import { api, type BackendRole, type UserOut } from "@/lib/api";
+import { getCached, setCached } from "@/lib/cache";
+import { triggerHaptic } from "@/utils/haptics";
 import { formatShortDate, getInitials, type AdminTab } from "@/types/navigation";
+import {
+  AppHeader,
+  Badge,
+  Banner,
+  BottomSheet,
+  Button,
+  Card,
+  EmptyState,
+  Field,
+  FilterChips,
+  Input,
+  SearchBar,
+  SectionLabel,
+  SkeletonListCard,
+  type SemanticTone,
+} from "@/components/ds";
 import AdminNav from "@/components/AdminNav";
 import StatusBar from "@/components/StatusBar";
 
@@ -10,40 +30,44 @@ interface Props {
   activeTab: AdminTab;
 }
 
-const ROLE_CFG: Record<BackendRole, { label: string; bg: string; color: string }> = {
-  ADMIN: { label: "Admin", bg: "#fef3c7", color: "#b45309" },
-  OFFICER: { label: "Officer", bg: "rgba(77,217,240,0.15)", color: "#4dd9f0" },
-  AUDITOR: { label: "Auditor", bg: "rgba(167,139,250,0.15)", color: "#a78bfa" },
-  CONSUMER: { label: "Consumer", bg: "rgba(52,211,153,0.15)", color: "#34d399" },
+const ROLE_CFG: Record<BackendRole, { label: string; tone: SemanticTone }> = {
+  ADMIN: { label: "Admin", tone: "warn" },
+  OFFICER: { label: "Officer", tone: "brand" },
+  AUDITOR: { label: "Auditor", tone: "info" },
+  CONSUMER: { label: "Consumer", tone: "pass" },
 };
 
 type FilterStatus = "all" | "active" | "inactive";
 
 export default function AdminUsersScreen({ token, onNav, activeTab }: Props) {
-  const [users, setUsers] = useState<UserOut[]>([]);
+  const [users, setUsers] = useState<UserOut[]>(() => getCached<UserOut[]>("admin:users") || []);
   const [filter, setFilter] = useState<FilterStatus>("all");
   const [search, setSearch] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !getCached<UserOut[]>("admin:users"));
+  const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [selected, setSelected] = useState<UserOut | null>(null);
 
   const loadUsers = useCallback(async () => {
-    setLoading(true);
+    if (users.length === 0) setLoading(true);
+    else setSyncing(true);
     setError(null);
     try {
       const rows = await api.listUsers(token);
       setUsers(rows);
+      setCached("admin:users", rows);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load users.");
     } finally {
       setLoading(false);
+      setSyncing(false);
     }
-  }, [token]);
+  }, [token, users.length]);
 
   useEffect(() => {
     loadUsers();
-  }, [loadUsers]);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const visible = users.filter((u) => {
     const matchFilter =
@@ -58,166 +82,196 @@ export default function AdminUsersScreen({ token, onNav, activeTab }: Props) {
   });
 
   async function toggleStatus(u: UserOut) {
+    const prevUsers = users;
+    const prevSelected = selected;
+    const nextActive = !u.is_active;
+
     setError(null);
+    setSyncing(true);
+    triggerHaptic("light");
+
+    // Optimistic update
+    const optimistic = { ...u, is_active: nextActive };
+    const nextList = users.map((row) => (row.id === u.id ? optimistic : row));
+    setUsers(nextList);
+    setCached("admin:users", nextList);
+    if (selected?.id === u.id) setSelected(optimistic);
+
     try {
-      const updated = await api.updateUser(token, u.id, { is_active: !u.is_active });
-      setUsers((prev) => prev.map((row) => (row.id === updated.id ? updated : row)));
+      const updated = await api.updateUser(token, u.id, { is_active: nextActive });
+      const synced = users.map((row) => (row.id === updated.id ? updated : row));
+      setUsers(synced);
+      setCached("admin:users", synced);
       if (selected?.id === updated.id) setSelected(updated);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to update status.");
+      setUsers(prevUsers);
+      setCached("admin:users", prevUsers);
+      setSelected(prevSelected);
+      triggerHaptic("error");
+      setError(err instanceof Error ? err.message : "Failed to update status. Reverted.");
+    } finally {
+      setSyncing(false);
     }
   }
 
   async function changeRole(u: UserOut, role_name: BackendRole) {
+    if (u.role === role_name) return;
+    const prevUsers = users;
+    const prevSelected = selected;
+
     setError(null);
+    setSyncing(true);
+    triggerHaptic("light");
+
+    const optimistic = { ...u, role: role_name };
+    const nextList = users.map((row) => (row.id === u.id ? optimistic : row));
+    setUsers(nextList);
+    setCached("admin:users", nextList);
+    if (selected?.id === u.id) setSelected(optimistic);
+
     try {
       const updated = await api.updateUser(token, u.id, { role_name });
-      setUsers((prev) => prev.map((row) => (row.id === updated.id ? updated : row)));
-      setSelected(updated);
+      const synced = users.map((row) => (row.id === updated.id ? updated : row));
+      setUsers(synced);
+      setCached("admin:users", synced);
+      if (selected?.id === updated.id) setSelected(updated);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to update role.");
+      setUsers(prevUsers);
+      setCached("admin:users", prevUsers);
+      setSelected(prevSelected);
+      triggerHaptic("error");
+      setError(err instanceof Error ? err.message : "Failed to update role. Reverted.");
+    } finally {
+      setSyncing(false);
     }
   }
 
   return (
-    <div className="flex flex-col h-full relative" style={{ background: "#0d1b26" }}>
-      <StatusBar dark />
+    <div className="flex flex-col h-full w-full relative" style={{ background: "var(--iris-bg)" }}>
+      <StatusBar />
 
-      {/* Header */}
-      <div className="px-5 pt-2 pb-3" style={{ borderBottom: "1px solid rgba(255,255,255,0.07)" }}>
-        <div className="flex items-center justify-between mb-3">
-          <div>
-            <h2 className="text-lg font-bold text-white" style={{ fontFamily: "Outfit" }}>
-              User Management
-            </h2>
-            <p className="text-xs" style={{ color: "rgba(255,255,255,0.35)" }}>
-              {users.length} accounts · {users.filter((u) => u.is_active).length} active
-            </p>
-          </div>
-          <button
-            onClick={() => setShowCreate(true)}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-xl font-bold text-xs cursor-pointer iris-press font-display"
-            style={{ background: "linear-gradient(135deg,#0f5f6e,#1a7f92)", color: "#fff", boxShadow: "0 6px 14px -6px rgba(26,127,146,0.6)" }}
-          >
+      <AppHeader
+        title="User Management"
+        subtitle={`${users.length} accounts · ${users.filter((u) => u.is_active).length} active`}
+        syncing={syncing && !loading}
+        rightSlot={
+          <Button size="sm" onClick={() => setShowCreate(true)}>
             + Create
-          </button>
-        </div>
-
-        {/* Search */}
-        <div
-          className="flex items-center gap-2 px-3 rounded-xl mb-3"
-          style={{ background: "rgba(255,255,255,0.07)", border: "1px solid rgba(255,255,255,0.1)", height: 38 }}
-        >
-          <input
-            type="text"
-            placeholder="Search name, email, or zone…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="flex-1 text-xs bg-transparent outline-none placeholder:text-slate-500"
-            style={{ color: "rgba(255,255,255,0.9)" }}
-          />
-        </div>
-
-        {/* Filter chips */}
-        <div className="flex gap-2">
-          {(["all", "active", "inactive"] as FilterStatus[]).map((f) => (
-            <button
-              key={f}
-              onClick={() => setFilter(f)}
-              className="px-3 py-1 rounded-full text-xs font-semibold cursor-pointer iris-press tabular-nums"
-              style={{
-                background: filter === f ? "#4dd9f0" : "rgba(255,255,255,0.07)",
-                color: filter === f ? "#0d1b26" : "rgba(255,255,255,0.55)",
-              }}
-            >
-              {f === "all"
-                ? `All (${users.length})`
-                : f === "active"
-                ? `Active (${users.filter((u) => u.is_active).length})`
-                : `Inactive (${users.filter((u) => !u.is_active).length})`}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* List */}
-      <div className="flex-1 overflow-y-auto px-5 py-3 flex flex-col gap-2.5">
-        {error && (
-          <div className="rounded-xl px-3.5 py-2 text-xs" style={{ background: "rgba(248,113,113,0.15)", color: "#f87171" }}>
-            {error}
+          </Button>
+        }
+        bottomSlot={
+          <div className="flex flex-col gap-2.5">
+            <SearchBar
+              value={search}
+              onChange={setSearch}
+              placeholder="Search name, email, or zone…"
+              ariaLabel="Search users"
+            />
+            <FilterChips
+              value={filter}
+              onChange={setFilter}
+              options={[
+                { id: "all", label: `All (${users.length})` },
+                { id: "active", label: `Active (${users.filter((u) => u.is_active).length})` },
+                { id: "inactive", label: `Inactive (${users.filter((u) => !u.is_active).length})` },
+              ]}
+            />
           </div>
+        }
+      />
+
+      <div className="flex-1 overflow-y-auto overflow-x-hidden px-5 pt-3 pb-24 flex flex-col gap-2.5">
+        {error && (
+          <Banner tone="fail" onDismiss={() => setError(null)}>
+            {error}
+          </Banner>
         )}
 
         {loading ? (
-          <div className="flex flex-col gap-2.5">
-            {[0, 1, 2].map((i) => (
-              <div key={i} className="rounded-2xl p-4 iris-card-dark h-28 iris-skeleton-dark" />
-            ))}
-          </div>
+          <SkeletonListCard count={3} />
         ) : visible.length === 0 ? (
-          <div className="py-12 text-center text-xs" style={{ color: "rgba(255,255,255,0.4)" }}>
-            No matching users.
-          </div>
+          <EmptyState
+            title="No matching users"
+            description="Adjust filters or create a new user account."
+            actionLabel="Create User"
+            onAction={() => setShowCreate(true)}
+          />
         ) : (
           visible.map((u, idx) => {
             const roleCfg = ROLE_CFG[u.role] || ROLE_CFG.OFFICER;
             return (
-              <div
+              <Card
                 key={u.id}
-                onClick={() => setSelected(u)}
-                className="w-full text-left rounded-2xl p-4 cursor-pointer iris-card-dark iris-press anim-fade-up"
-                style={{ animationDelay: `${Math.min(idx, 8) * 35}ms` }}
+                interactive
+                className="anim-fade-up"
+                style={{ animationDelay: `${Math.min(idx, 8) * 30}ms` }}
               >
-                <div className="flex items-start gap-3">
-                  <div
-                    className="w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm flex-shrink-0 font-display"
-                    style={{ background: roleCfg.bg, color: roleCfg.color }}
-                  >
-                    {getInitials(u.full_name)}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-bold text-white truncate font-display">
-                      {u.full_name}
-                    </p>
-                    <p className="text-xs truncate" style={{ color: "rgba(255,255,255,0.48)" }}>
-                      {u.email}
-                    </p>
-                    <p className="text-[11px] mt-0.5 truncate" style={{ color: "rgba(255,255,255,0.36)" }}>
-                      {u.zone || "No zone assigned"}
-                    </p>
-                  </div>
-                  <div className="flex flex-col items-end gap-1.5 flex-shrink-0">
-                    <div className="px-2 py-0.5 rounded-full text-[11px] font-bold" style={{ background: roleCfg.bg, color: roleCfg.color }}>
-                      {roleCfg.label}
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setSelected(u)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setSelected(u);
+                    }
+                  }}
+                  className="cursor-pointer"
+                >
+                  <div className="flex items-start gap-3">
+                    <div
+                      className="w-10 h-10 rounded-[var(--radius-pill)] flex items-center justify-center font-semibold t-caption flex-shrink-0"
+                      style={{
+                        background: "var(--iris-surface-input)",
+                        color: "var(--iris-ink-strong)",
+                        border: "1px solid var(--iris-border)",
+                      }}
+                    >
+                      {getInitials(u.full_name)}
                     </div>
-                    <div className="flex items-center gap-1.5">
-                      <div className="w-1.5 h-1.5 rounded-full" style={{ background: u.is_active ? "#34d399" : "#f87171" }} />
-                      <span className="text-[11px]" style={{ color: "rgba(255,255,255,0.5)" }}>
-                        {u.is_active ? "Active" : "Inactive"}
-                      </span>
+                    <div className="flex-1 min-w-0">
+                      <p className="t-headline truncate" style={{ color: "var(--iris-ink-strong)" }}>
+                        {u.full_name}
+                      </p>
+                      <p className="t-caption truncate" style={{ color: "var(--iris-ink-muted)" }}>
+                        {u.email}
+                      </p>
+                      <p className="text-[11px] mt-0.5 truncate" style={{ color: "var(--iris-ink-subtle)" }}>
+                        {u.zone || "No zone assigned"}
+                      </p>
+                    </div>
+                    <div className="flex flex-col items-end gap-1.5 flex-shrink-0">
+                      <Badge tone={roleCfg.tone}>{roleCfg.label}</Badge>
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className="w-1.5 h-1.5 rounded-full"
+                          style={{ background: u.is_active ? "var(--iris-pass)" : "var(--iris-fail)" }}
+                          aria-hidden="true"
+                        />
+                        <span className="text-[11px]" style={{ color: "var(--iris-ink-muted)" }}>
+                          {u.is_active ? "Active" : "Inactive"}
+                        </span>
+                      </div>
                     </div>
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between mt-2.5 pt-2.5 tabular-nums" style={{ borderTop: "1px solid rgba(255,255,255,0.06)" }}>
-                  <span className="text-[11px] font-mono" style={{ color: "rgba(255,255,255,0.38)" }}>
+                <div
+                  className="flex items-center justify-between mt-3 pt-2.5 tabular-nums"
+                  style={{ borderTop: "1px solid var(--iris-divider)" }}
+                >
+                  <span className="text-[11px] font-mono" style={{ color: "var(--iris-ink-subtle)" }}>
                     {u.scan_count} scans · Joined {formatShortDate(u.created_at)}
                   </span>
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      toggleStatus(u);
-                    }}
-                    className="px-2.5 py-1 rounded-lg text-xs font-semibold cursor-pointer iris-press"
-                    style={{
-                      background: u.is_active ? "rgba(248,113,113,0.16)" : "rgba(52,211,153,0.16)",
-                      color: u.is_active ? "#f87171" : "#34d399",
-                    }}
+                  <Button
+                    variant={u.is_active ? "danger" : "success"}
+                    size="sm"
+                    onClick={() => toggleStatus(u)}
                   >
                     {u.is_active ? "Deactivate" : "Reactivate"}
-                  </button>
+                  </Button>
                 </div>
-              </div>
+              </Card>
             );
           })
         )}
@@ -230,7 +284,9 @@ export default function AdminUsersScreen({ token, onNav, activeTab }: Props) {
           token={token}
           onClose={() => setShowCreate(false)}
           onCreated={(created) => {
-            setUsers((prev) => [created, ...prev]);
+            const next = [created, ...users];
+            setUsers(next);
+            setCached("admin:users", next);
             setShowCreate(false);
           }}
         />
@@ -278,8 +334,10 @@ function CreateUserModal({
         role_name: role,
         zone: zone.trim() || undefined,
       });
+      triggerHaptic("success");
       onCreated(created);
     } catch (e2) {
+      triggerHaptic("error");
       setErr(e2 instanceof Error ? e2.message : "Failed to create account.");
     } finally {
       setBusy(false);
@@ -287,100 +345,78 @@ function CreateUserModal({
   }
 
   return (
-    <div className="absolute inset-0 flex flex-col z-50" style={{ background: "rgba(0,0,0,0.7)" }}>
-      <div className="flex-1" onClick={onClose} />
-      <form
-        onSubmit={submit}
-        className="rounded-t-3xl flex flex-col"
-        style={{ background: "#0d1b26", border: "1px solid rgba(255,255,255,0.1)", maxHeight: "88%" }}
-      >
-        <div className="flex items-center justify-between px-5 py-4" style={{ borderBottom: "1px solid rgba(255,255,255,0.07)" }}>
-          <h3 className="font-bold text-white" style={{ fontFamily: "Outfit" }}>
-            Create Account
-          </h3>
-          <button type="button" onClick={onClose} className="text-xs text-white opacity-60 cursor-pointer">
-            Close
-          </button>
-        </div>
+    <BottomSheet
+      title="Create Account"
+      subtitle="Provision new IRIS officer, auditor, or admin"
+      onClose={onClose}
+      footer={
+        <Button type="submit" form="create-user-form" fullWidth size="lg" loading={busy}>
+          Create Active Account
+        </Button>
+      }
+    >
+      <form id="create-user-form" onSubmit={submit} className="flex flex-col gap-3">
+        {err && (
+          <Banner tone="fail" onDismiss={() => setErr(null)}>
+            {err}
+          </Banner>
+        )}
 
-        <div className="overflow-y-auto px-5 py-4 flex flex-col gap-3">
-          {err && (
-            <div className="rounded-xl px-3 py-2 text-xs" style={{ background: "rgba(248,113,113,0.15)", color: "#f87171" }}>
-              {err}
-            </div>
-          )}
-
-          <div>
-            <label className="text-xs font-bold uppercase tracking-wider block mb-1.5" style={{ color: "rgba(255,255,255,0.45)" }}>
-              Role
-            </label>
-            <div className="grid grid-cols-4 gap-1.5">
-              {(["OFFICER", "AUDITOR", "ADMIN", "CONSUMER"] as BackendRole[]).map((r) => (
+        <Field label="Role">
+          <div className="grid grid-cols-4 gap-1.5">
+            {(["OFFICER", "AUDITOR", "ADMIN", "CONSUMER"] as BackendRole[]).map((r) => {
+              const active = role === r;
+              return (
                 <button
                   type="button"
                   key={r}
+                  aria-pressed={active}
                   onClick={() => setRole(r)}
-                  className="py-2 rounded-xl text-xs font-bold cursor-pointer"
+                  className="min-h-[38px] rounded-[var(--radius-xs)] t-caption font-semibold cursor-pointer iris-press"
                   style={{
-                    background: role === r ? ROLE_CFG[r].bg : "rgba(255,255,255,0.06)",
-                    color: role === r ? ROLE_CFG[r].color : "rgba(255,255,255,0.4)",
+                    background: active ? "var(--iris-accent)" : "var(--iris-surface-input)",
+                    color: active ? "var(--iris-accent-fg)" : "var(--iris-ink-body)",
+                    border: `1px solid ${active ? "var(--iris-accent)" : "var(--iris-border)"}`,
                   }}
                 >
                   {ROLE_CFG[r].label}
                 </button>
-              ))}
-            </div>
+              );
+            })}
           </div>
+        </Field>
 
-          <input
-            required
-            type="text"
-            placeholder="Full Name"
-            value={fullName}
-            onChange={(e) => setFullName(e.target.value)}
-            className="px-3.5 py-3 rounded-xl text-sm outline-none text-white"
-            style={{ background: "rgba(255,255,255,0.07)", border: "1px solid rgba(255,255,255,0.12)" }}
-          />
-          <input
+        <Field label="Full Name">
+          <Input required type="text" placeholder="Full Name" value={fullName} onChange={(e) => setFullName(e.target.value)} />
+        </Field>
+        <Field label="Official Email">
+          <Input
             required
             type="email"
-            placeholder="Official Email (e.g. name@iris.gov.in)"
+            placeholder="name@iris.gov.in"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="px-3.5 py-3 rounded-xl text-sm outline-none text-white"
-            style={{ background: "rgba(255,255,255,0.07)", border: "1px solid rgba(255,255,255,0.12)" }}
           />
-          <input
+        </Field>
+        <Field label="Initial Password">
+          <Input
             required
             type="password"
             placeholder="Initial Password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="px-3.5 py-3 rounded-xl text-sm outline-none text-white"
-            style={{ background: "rgba(255,255,255,0.07)", border: "1px solid rgba(255,255,255,0.12)" }}
           />
-          <input
+        </Field>
+        <Field label="Zone / Location" hint="Optional">
+          <Input
             type="text"
-            placeholder="Zone / Location (e.g. Zone 1, Mumbai)"
+            placeholder="Zone 1, Mumbai"
             value={zone}
             onChange={(e) => setZone(e.target.value)}
-            className="px-3.5 py-3 rounded-xl text-sm outline-none text-white"
-            style={{ background: "rgba(255,255,255,0.07)", border: "1px solid rgba(255,255,255,0.12)" }}
           />
-        </div>
-
-        <div className="px-5 pb-6 pt-3" style={{ borderTop: "1px solid rgba(255,255,255,0.07)" }}>
-          <button
-            type="submit"
-            disabled={busy}
-            className="w-full rounded-xl py-3.5 font-bold text-sm text-white cursor-pointer"
-            style={{ background: "linear-gradient(135deg,#0f5f6e,#1a7f92)", fontFamily: "Outfit" }}
-          >
-            {busy ? "Creating…" : "Create Active Account"}
-          </button>
-        </div>
+        </Field>
       </form>
-    </div>
+    </BottomSheet>
   );
 }
 
@@ -395,82 +431,61 @@ function UserDetailModal({
   onToggle: () => void;
   onChangeRole: (r: BackendRole) => void;
 }) {
-  const roleCfg = ROLE_CFG[user.role] || ROLE_CFG.OFFICER;
   return (
-    <div className="absolute inset-0 flex flex-col z-50" style={{ background: "rgba(0,0,0,0.7)" }}>
-      <div className="flex-1" onClick={onClose} />
-      <div className="rounded-t-3xl p-5 flex flex-col gap-4" style={{ background: "#0d1b26", border: "1px solid rgba(255,255,255,0.1)" }}>
-        <div className="flex items-center gap-3">
+    <BottomSheet
+      title={user.full_name}
+      subtitle={user.email}
+      onClose={onClose}
+      footer={
+        <Button variant={user.is_active ? "danger" : "success"} fullWidth size="lg" onClick={onToggle}>
+          {user.is_active ? "Deactivate Account" : "Reactivate Account"}
+        </Button>
+      }
+    >
+      <Card padded={false} overflowHidden>
+        {[
+          { label: "Zone", value: user.zone || "—" },
+          { label: "Total Scans", value: String(user.scan_count) },
+          { label: "Joined", value: formatShortDate(user.created_at) },
+          { label: "Status", value: user.is_active ? "Active" : "Inactive" },
+        ].map((row, i, arr) => (
           <div
-            className="w-12 h-12 rounded-2xl flex items-center justify-center font-bold text-base"
-            style={{ background: roleCfg.bg, color: roleCfg.color, fontFamily: "Outfit" }}
+            key={row.label}
+            className="flex justify-between px-4 py-2.5 t-caption"
+            style={{ borderBottom: i < arr.length - 1 ? "1px solid var(--iris-divider)" : "none" }}
           >
-            {getInitials(user.full_name)}
+            <span style={{ color: "var(--iris-ink-muted)" }}>{row.label}</span>
+            <span className="font-semibold" style={{ color: "var(--iris-ink-strong)" }}>
+              {row.value}
+            </span>
           </div>
-          <div className="flex-1 min-w-0">
-            <h3 className="font-bold text-white text-base truncate" style={{ fontFamily: "Outfit" }}>
-              {user.full_name}
-            </h3>
-            <p className="text-xs truncate" style={{ color: "rgba(255,255,255,0.45)" }}>
-              {user.email}
-            </p>
-          </div>
-          <button onClick={onClose} className="text-xs text-white opacity-60 cursor-pointer">
-            Close
-          </button>
-        </div>
+        ))}
+      </Card>
 
-        <div className="rounded-2xl overflow-hidden text-xs" style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.07)" }}>
-          {[
-            { label: "Zone", value: user.zone || "—" },
-            { label: "Total Scans", value: String(user.scan_count) },
-            { label: "Joined", value: formatShortDate(user.created_at) },
-            { label: "Status", value: user.is_active ? "Active" : "Inactive" },
-          ].map((row, i, arr) => (
-            <div
-              key={row.label}
-              className="flex justify-between px-4 py-2.5"
-              style={{ borderBottom: i < arr.length - 1 ? "1px solid rgba(255,255,255,0.05)" : "none" }}
-            >
-              <span style={{ color: "rgba(255,255,255,0.4)" }}>{row.label}</span>
-              <span className="font-semibold text-white">{row.value}</span>
-            </div>
-          ))}
-        </div>
-
-        <div>
-          <p className="text-xs font-bold mb-2" style={{ color: "rgba(255,255,255,0.4)" }}>
-            Change Role
-          </p>
-          <div className="grid grid-cols-4 gap-1.5">
-            {(["OFFICER", "AUDITOR", "ADMIN", "CONSUMER"] as BackendRole[]).map((r) => (
+      <div>
+        <SectionLabel>Change Role</SectionLabel>
+        <div className="grid grid-cols-4 gap-1.5">
+          {(["OFFICER", "AUDITOR", "ADMIN", "CONSUMER"] as BackendRole[]).map((r) => {
+            const active = user.role === r;
+            return (
               <button
                 key={r}
+                type="button"
+                aria-pressed={active}
                 onClick={() => onChangeRole(r)}
-                className="py-2 rounded-xl text-xs font-bold cursor-pointer"
+                className="min-h-[38px] rounded-[var(--radius-xs)] t-caption font-semibold cursor-pointer iris-press"
                 style={{
-                  background: user.role === r ? ROLE_CFG[r].bg : "rgba(255,255,255,0.06)",
-                  color: user.role === r ? ROLE_CFG[r].color : "rgba(255,255,255,0.45)",
+                  background: active ? "var(--iris-accent)" : "var(--iris-surface-input)",
+                  color: active ? "var(--iris-accent-fg)" : "var(--iris-ink-body)",
+                  border: `1px solid ${active ? "var(--iris-accent)" : "var(--iris-border)"}`,
                 }}
               >
                 {ROLE_CFG[r].label}
               </button>
-            ))}
-          </div>
+            );
+          })}
         </div>
-
-        <button
-          onClick={onToggle}
-          className="w-full rounded-xl py-3 text-xs font-bold cursor-pointer"
-          style={{
-            background: user.is_active ? "rgba(248,113,113,0.15)" : "rgba(52,211,153,0.15)",
-            color: user.is_active ? "#f87171" : "#34d399",
-            border: `1px solid ${user.is_active ? "rgba(248,113,113,0.3)" : "rgba(52,211,153,0.3)"}`,
-          }}
-        >
-          {user.is_active ? "Deactivate Account" : "Reactivate Account"}
-        </button>
       </div>
-    </div>
+    </BottomSheet>
   );
 }

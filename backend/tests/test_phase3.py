@@ -164,3 +164,95 @@ def test_inspection_ocr_endpoint(client):
     )
     assert get_res.status_code == 200
     assert len(get_res.json()["extracted_fields"]) == 2
+    assert get_res.json()["active_ocr_backend"] == "PREBUILT"
+    assert get_res.json()["ocr_results"][0]["ocr_backend"] == "PREBUILT"
+
+
+def test_sauvola_variant_logging_and_small_print_merge(caplog, monkeypatch):
+    import logging
+    from app.services import ocr_pipeline
+
+    gray = np.full((80, 160), 210, dtype=np.uint8)
+    cv2.putText(gray, "500 g", (15, 55), cv2.FONT_HERSHEY_SIMPLEX, 1.0, 40, 2)
+    sauv = ocr_pipeline.apply_variant_a_sauvola(gray)
+    assert set(np.unique(sauv).tolist()).issubset({0, 255})
+
+    # get_default_tier1_engine logs failures instead of silently swallowing
+    class _BrokenBackend:
+        backend_name = "PaddleOCR"
+
+        def __init__(self):
+            raise RuntimeError("boom-paddle")
+
+    class _GoodRapid(ocr_pipeline.RapidOcrBackend):
+        backend_name = "RapidOCR"
+
+        def __init__(self):
+            pass
+
+        def recognize(self, image):
+            return []
+
+    monkeypatch.setattr(ocr_pipeline, "PaddleOcrBackend", _BrokenBackend)
+    monkeypatch.setattr(ocr_pipeline, "RapidOcrBackend", _GoodRapid)
+    with caplog.at_level(logging.INFO):
+        eng = ocr_pipeline.get_default_tier1_engine()
+    assert eng is not None
+    assert eng.backend_name == "RapidOCR"
+    assert any("boom-paddle" in r.message for r in caplog.records)
+    assert any("Initialized Tier-1 OCR backend: RapidOCR" in r.message for r in caplog.records)
+
+    # _augment_small_print_tokens still runs when "manufactured by" already decoded, keeping higher conf
+    img = np.full((600, 800, 3), 240, dtype=np.uint8)
+    pass1_toks = [
+        OcrToken("Manufactured by: Old Text", [40, 320, 450, 350], 0.72),
+        OcrToken("FSSAI Lic.No. 11222999000656", [40, 380, 500, 410], 0.90),
+    ]
+
+    class _AugEngine(ocr_pipeline.RapidOcrBackend):
+        backend_name = "RapidOCR"
+
+        def __init__(self):
+            pass
+
+        def recognize(self, image):
+            return [
+                OcrToken("Manufactured by: Old Text", [40, 10, 450, 35], 0.96),
+                OcrToken("Sproutlife Foods Pvt Ltd", [40, 40, 450, 65], 0.91),
+            ]
+
+    merged = ocr_pipeline._augment_small_print_tokens(img, pass1_toks, _AugEngine())
+    by_txt = {t.text: t for t in merged}
+    assert by_txt["Manufactured by: Old Text"].confidence == 0.96
+    assert "Sproutlife Foods Pvt Ltd" in by_txt
+
+
+def test_field_scoped_numeric_ocr_normalizer():
+    from app.services.field_extractor import normalize_numeric_ocr_span
+
+    assert normalize_mrp("MRP Rs. l50.OO")[0] == "150.00"
+    assert normalize_mrp("B5.50 USP")[0] == "85.50"
+
+    qty_val, qty_unit, si_v, si_u, q_status, _ = normalize_net_quantity("5OO gms")
+    assert (qty_val, qty_unit, si_v, si_u, q_status) == ("500", "g", 500.0, "g", "VALID")
+
+    iso_d, d_status, _ = normalize_date("l9/O9/26")
+    assert (iso_d, d_status) == ("2026-09-19", "VALID")
+
+    iso_exp, exp_status, _ = normalize_date("EXP.19/5E/27:E")
+    assert (iso_exp, exp_status) == ("2027-09-19", "VALID")
+
+    assert normalize_numeric_ocr_span("89O12621O1O5O4", field_scope="barcode") == "89012621010504"
+
+    tokens = [
+        OcrToken("MRP", [50, 100, 120, 130], 0.92),
+        OcrToken("Rs. l50.OO", [140, 100, 300, 130], 0.91),
+        OcrToken("Net Wt", [50, 180, 140, 210], 0.92),
+        OcrToken("5OO g", [160, 180, 260, 210], 0.90),
+        OcrToken("89O12621O1O5O41", [50, 260, 340, 290], 0.90),
+    ]
+    extracted = extract_fields_from_tokens(tokens, 1000, 1000)
+    by_name = {e.field_name: e for e in extracted}
+    assert by_name["mrp"].canonical_value == "150.00"
+    assert by_name["net_quantity"].canonical_value == "500"
+    assert by_name["barcode"].canonical_value == "89012621010504"

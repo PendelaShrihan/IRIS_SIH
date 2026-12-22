@@ -1,10 +1,17 @@
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from typing import Any
 
 import cv2
 import numpy as np
 
-BLUR_MIN_THRESHOLD = 100.0
+from app.core.config import settings
+
+BLUR_REFERENCE_WIDTH_PX = settings.BLUR_REFERENCE_WIDTH_PX
+BLUR_PATCH_GRID_SIZE = settings.BLUR_PATCH_GRID_SIZE
+BLUR_PATCH_PERCENTILE = settings.BLUR_PATCH_PERCENTILE
+BLUR_HARD_THRESHOLD = settings.BLUR_HARD_THRESHOLD
+BLUR_SOFT_THRESHOLD = settings.BLUR_SOFT_THRESHOLD
+BLUR_MIN_THRESHOLD = BLUR_HARD_THRESHOLD  # backwards-compatible alias
 GLARE_MAX_RATIO = 0.15
 MIN_TEXT_HEIGHT_PX = 12.0
 MIN_FRAMING_RATIO = 0.40
@@ -21,9 +28,14 @@ class QualityAssessmentResult:
     framing_ratio: float
     width: int
     height: int
+    blur_warning: bool = False
+    warning_metric: str | None = None
+    warnings: tuple[str, ...] = field(default_factory=tuple)
 
     def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        data = asdict(self)
+        data["warnings"] = list(self.warnings)
+        return data
 
 
 def decode_image_bytes(image_bytes: bytes) -> np.ndarray | None:
@@ -31,6 +43,53 @@ def decode_image_bytes(image_bytes: bytes) -> np.ndarray | None:
     if arr.size == 0:
         return None
     return cv2.imdecode(arr, cv2.IMREAD_COLOR)
+
+
+def compute_scale_invariant_blur_score(
+    gray: np.ndarray,
+    *,
+    reference_width: int | None = None,
+    grid_size: int | None = None,
+    percentile: float | None = None,
+) -> float:
+    """Compute scale-invariant Laplacian variance over grid tiles so smooth packaging isn't penalized."""
+    h, w = gray.shape[:2]
+    if h == 0 or w == 0:
+        return 0.0
+
+    ref_w = max(64, int(reference_width or settings.BLUR_REFERENCE_WIDTH_PX))
+    n_grid = max(2, int(grid_size or settings.BLUR_PATCH_GRID_SIZE))
+    pct = float(percentile if percentile is not None else settings.BLUR_PATCH_PERCENTILE)
+
+    if w != ref_w:
+        scale = ref_w / float(w)
+        new_h = max(n_grid, int(round(h * scale)))
+        interp = cv2.INTER_AREA if scale < 1.0 else cv2.INTER_CUBIC
+        gray_norm = cv2.resize(gray, (ref_w, new_h), interpolation=interp)
+    else:
+        gray_norm = gray
+
+    lap = cv2.Laplacian(gray_norm, cv2.CV_64F)
+    nh, nw = lap.shape[:2]
+    tile_h = max(1, nh // n_grid)
+    tile_w = max(1, nw // n_grid)
+
+    patch_vars: list[float] = []
+    for r in range(n_grid):
+        y0 = r * tile_h
+        y1 = nh if r == n_grid - 1 else min(nh, y0 + tile_h)
+        if y1 <= y0:
+            continue
+        for c in range(n_grid):
+            x0 = c * tile_w
+            x1 = nw if c == n_grid - 1 else min(nw, x0 + tile_w)
+            if x1 <= x0:
+                continue
+            patch_vars.append(float(lap[y0:y1, x0:x1].var()))
+
+    if not patch_vars:
+        return float(lap.var())
+    return float(np.percentile(patch_vars, pct))
 
 
 def _estimate_text_block_height(gray: np.ndarray) -> float:
@@ -87,7 +146,7 @@ def _estimate_framing_ratio(gray: np.ndarray) -> float:
 
 
 def assess_image_quality(image_bytes: bytes) -> QualityAssessmentResult:
-    """Stage 1 Gatekeeper: run blur, glare, text resolution, and framing checks in sequence."""
+    """Stage 1 Gatekeeper: run scale-invariant blur, glare, resolution, and framing checks."""
     img = decode_image_bytes(image_bytes)
     if img is None:
         return QualityAssessmentResult(
@@ -105,8 +164,10 @@ def assess_image_quality(image_bytes: bytes) -> QualityAssessmentResult:
     height, width = img.shape[:2]
     gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
 
-    # 1. Blur (Variance of Laplacian)
-    blur_score = float(cv2.Laplacian(gray, cv2.CV_64F).var())
+    # 1. Blur (Scale-invariant tiled Laplacian percentile)
+    blur_score = compute_scale_invariant_blur_score(gray)
+    hard_thresh = float(settings.BLUR_HARD_THRESHOLD)
+    soft_thresh = max(hard_thresh, float(settings.BLUR_SOFT_THRESHOLD))
 
     # 2. Specular glare ratio: contiguous blown-out patches (gray > 245) larger than text spacing
     overexposed = (gray > 245).astype(np.uint8)
@@ -122,8 +183,16 @@ def assess_image_quality(image_bytes: bytes) -> QualityAssessmentResult:
     # 4. Framing ratio
     framing_ratio = _estimate_framing_ratio(gray)
 
+    warnings: list[str] = []
+    blur_warning = False
+    warning_metric: str | None = None
+    if hard_thresh <= blur_score < soft_thresh:
+        blur_warning = True
+        warning_metric = "BLUR_RETAKE"
+        warnings.append("BLUR_WARNING")
+
     failed_metric: str | None = None
-    if blur_score < BLUR_MIN_THRESHOLD:
+    if blur_score < hard_thresh:
         failed_metric = "BLUR_RETAKE"
     elif glare_ratio > GLARE_MAX_RATIO:
         failed_metric = "GLARE_RETAKE"
@@ -143,4 +212,7 @@ def assess_image_quality(image_bytes: bytes) -> QualityAssessmentResult:
         framing_ratio=round(framing_ratio, 4),
         width=width,
         height=height,
+        blur_warning=blur_warning,
+        warning_metric=warning_metric,
+        warnings=tuple(warnings),
     )

@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class ImageOut(BaseModel):
@@ -109,12 +109,15 @@ class OcrResultOut(BaseModel):
     image_id: str
     tier: str
     mean_confidence: float
+    ocr_backend: str | None = None
     tokens: list[dict[str, Any]]
 
 
 class InspectionFieldsOut(BaseModel):
     inspection_id: str
     status: str
+    active_ocr_backend: str | None = None
+    frame_quality: list[dict[str, Any]] = Field(default_factory=list)
     ocr_results: list[OcrResultOut]
     extracted_fields: list[ExtractedFieldOut]
 

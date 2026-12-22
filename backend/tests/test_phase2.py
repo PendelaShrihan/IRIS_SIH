@@ -160,3 +160,64 @@ def test_upload_validation_rejects_bad_mime_and_too_many(client):
         files=[("files", (f"f{i}.png", clean, "image/png")) for i in range(9)],
     )
     assert too_many.status_code == 400
+
+
+def test_minimalist_packaging_scale_invariant_and_soft_blur_warning(client, monkeypatch):
+    from app.core.config import settings
+
+    # Minimalist packaging: 80% smooth/blank canvas with crisp text in a localized zone
+    img = np.full((1200, 1600, 3), 240, dtype=np.uint8)
+    cv2.putText(img, "MRP Rs. 199.00", (120, 920), cv2.FONT_HERSHEY_SIMPLEX, 1.3, (15, 15, 15), 3)
+    cv2.putText(img, "NET QTY: 250 g", (120, 990), cv2.FONT_HERSHEY_SIMPLEX, 1.3, (15, 15, 15), 3)
+    cv2.rectangle(img, (40, 40), (1560, 1160), (40, 40, 40), 3)
+    ok, buf = cv2.imencode(".png", img)
+    assert ok
+
+    qa_min = assess_image_quality(buf.tobytes())
+    assert qa_min.passed is True
+    assert qa_min.blur_score >= 100.0
+
+    # Preprocessed output should be 1200px CLAHE color (not hard 0/255 Sauvola binary)
+    prep = preprocess_image(_make_clean_label_png(width=800, height=600))
+    assert prep.success is True and prep.image_bytes is not None
+    prep_arr = cv2.imdecode(np.frombuffer(prep.image_bytes, np.uint8), cv2.IMREAD_COLOR)
+    assert prep_arr is not None and prep_arr.ndim == 3
+    assert len(np.unique(prep_arr)) > 10
+
+    # Borderline blur score between HARD and SOFT should emit soft warning and still allow /ocr
+    monkeypatch.setattr(settings, "BLUR_SOFT_THRESHOLD", qa_min.blur_score + 50.0)
+    monkeypatch.setattr(settings, "BLUR_HARD_THRESHOLD", 25.0)
+    qa_warn = assess_image_quality(buf.tobytes())
+    assert qa_warn.passed is True
+    assert qa_warn.status == "PASS"
+    assert qa_warn.failed_metric is None
+    assert qa_warn.blur_warning is True
+    assert qa_warn.warning_metric == "BLUR_RETAKE"
+    assert "BLUR_WARNING" in qa_warn.warnings
+
+    officer_token = _get_token(client, "officer@iris.gov.in", "Officer@123")
+    created = client.post(
+        "/api/v1/inspections",
+        headers={"Authorization": f"Bearer {officer_token}"},
+        files=[("files", ("minimalist.png", buf.tobytes(), "image/png"))],
+        data={"enforce_batch_min": "false"},
+    )
+    assert created.status_code == 201
+    cbody = created.json()
+    assert cbody["status"] == "PREPROCESSED"
+    assert cbody["images"][0]["quality_metrics"]["blur_warning"] is True
+
+    ocr_res = client.post(
+        f"/api/v1/inspections/{cbody['id']}/ocr",
+        headers={"Authorization": f"Bearer {officer_token}"},
+        json={
+            "tokens_by_frame": {
+                "1": [{"text": "MRP Rs. 199.00", "bbox": [120, 880, 500, 940], "confidence": 0.94}]
+            }
+        },
+    )
+    assert ocr_res.status_code == 200
+    obody = ocr_res.json()
+    assert obody["active_ocr_backend"] == "PREBUILT"
+    assert obody["ocr_results"][0]["ocr_backend"] == "PREBUILT"
+    assert obody["frame_quality"][0]["blur_score"] == qa_warn.blur_score

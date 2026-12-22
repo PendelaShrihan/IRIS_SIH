@@ -5,9 +5,8 @@ import "./globals.css";
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
   viewportFit: "cover",
-  themeColor: "#0f5f6e",
+  themeColor: "#000000",
 };
 
 export const metadata: Metadata = {
@@ -34,7 +33,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
-      <body className="antialiased selection:bg-[#0f5f6e]/15 selection:text-[#0a3d47]">
+      <body className="antialiased selection:bg-zinc-500/20">
         <ThemeProvider>{children}</ThemeProvider>
       </body>
     </html>

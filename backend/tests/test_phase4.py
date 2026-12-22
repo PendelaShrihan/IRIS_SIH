@@ -213,3 +213,74 @@ def test_end_to_end_compliant_and_non_compliant_api(client):
     assert bad_eval.status_code == 200
     assert bad_eval.json()["status"] == "NON_COMPLIANT"
     assert bad_eval.json()["decision_reason"] == "ILLEGAL_PRICE_OVERSTICKERING"
+
+
+def test_deterministic_blur_weighted_fusion_tie_breaking():
+    # Equal confidence -> sharper blur_score wins deterministically regardless of input order
+    sharp_mfg = FieldInput(
+        "manufacturer",
+        "Sproutlife Foods Pvt Ltd",
+        "Sproutlife Foods Pvt Ltd",
+        None,
+        None,
+        None,
+        0.90,
+        [10, 10, 200, 40],
+        "PRIMARY",
+        "VALID",
+        image_id="img-sharp",
+        blur_score=340.0,
+    )
+    soft_mfg = FieldInput(
+        "manufacturer",
+        "Sproutlife Food Pvt Ltd",
+        "Sproutlife Food Pvt Ltd",
+        None,
+        None,
+        None,
+        0.90,
+        [10, 10, 200, 40],
+        "PRIMARY",
+        "VALID",
+        image_id="img-soft",
+        blur_score=65.0,
+    )
+
+    out_ab = fuse_multi_image_evidence([soft_mfg, sharp_mfg])
+    out_ba = fuse_multi_image_evidence([sharp_mfg, soft_mfg])
+    assert out_ab.nodes[0].resolved_value == "Sproutlife Foods Pvt Ltd"
+    assert out_ba.nodes[0].resolved_value == "Sproutlife Foods Pvt Ltd"
+
+    # Deterministic complementary merge ordering independent of input list order
+    part_care_1 = FieldInput(
+        "consumer_care",
+        "care@iris.gov.in",
+        "care@iris.gov.in",
+        None,
+        None,
+        None,
+        0.92,
+        None,
+        "PRIMARY",
+        "VALID",
+        image_id="img-1",
+        blur_score=280.0,
+    )
+    part_care_2 = FieldInput(
+        "consumer_care",
+        "1800-11-4000",
+        "1800-11-4000",
+        None,
+        None,
+        None,
+        0.92,
+        None,
+        "PRIMARY",
+        "VALID",
+        image_id="img-2",
+        blur_score=110.0,
+    )
+    care_12 = fuse_multi_image_evidence([part_care_1, part_care_2])
+    care_21 = fuse_multi_image_evidence([part_care_2, part_care_1])
+    assert care_12.nodes[0].resolved_value == care_21.nodes[0].resolved_value
+    assert care_12.nodes[0].resolved_value == "care@iris.gov.in | 1800-11-4000"
