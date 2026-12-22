@@ -224,7 +224,7 @@ export default function ScannerScreen({ token, user, onScanComplete, onNav, acti
               </svg>
               {unreadCount > 0 && (
                 <span
-                  className="absolute top-1 right-1 min-w-[16px] h-4 px-1 rounded-[var(--radius-pill)] flex items-center justify-center text-[9px] font-semibold tabular-nums"
+                  className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-[var(--radius-pill)] flex items-center justify-center text-[9px] font-semibold tabular-nums"
                   style={{
                     background: "var(--iris-fail-solid)",
                     color: "#ffffff",
@@ -342,7 +342,10 @@ export default function ScannerScreen({ token, user, onScanComplete, onNav, acti
       />
 
       {/* Google Lens-Style Viewfinder & Shutter Bar (HERO DIFFERENTIATOR) */}
-      <div className="px-4 flex-1 flex flex-col min-h-0 pb-24">
+      <div
+        className="px-4 flex-1 flex flex-col min-h-0 gap-3.5"
+        style={{ paddingBottom: "calc(88px + env(safe-area-inset-bottom, 0px))" }}
+      >
         <div
           className="relative rounded-[var(--radius-xl)] overflow-hidden flex-1 flex flex-col justify-between min-h-0"
           style={{
@@ -360,10 +363,10 @@ export default function ScannerScreen({ token, user, onScanComplete, onNav, acti
 
           {/* Crisp Viewfinder Reticle Brackets */}
           <div className="absolute inset-3 pointer-events-none" aria-hidden="true">
-            <div className="absolute top-0 left-0 w-6 h-6 rounded-tl-xl" style={{ borderTop: "2.5px solid var(--iris-brand)", borderLeft: "2.5px solid var(--iris-brand)" }} />
-            <div className="absolute top-0 right-0 w-6 h-6 rounded-tr-xl" style={{ borderTop: "2.5px solid var(--iris-brand)", borderRight: "2.5px solid var(--iris-brand)" }} />
-            <div className="absolute bottom-0 left-0 w-6 h-6 rounded-bl-xl" style={{ borderBottom: "2.5px solid var(--iris-brand)", borderLeft: "2.5px solid var(--iris-brand)" }} />
-            <div className="absolute bottom-0 right-0 w-6 h-6 rounded-br-xl" style={{ borderBottom: "2.5px solid var(--iris-brand)", borderRight: "2.5px solid var(--iris-brand)" }} />
+            <div className="absolute top-0 left-0 w-5 h-5 rounded-tl-lg" style={{ borderTop: "2.5px solid var(--iris-brand)", borderLeft: "2.5px solid var(--iris-brand)" }} />
+            <div className="absolute top-0 right-0 w-5 h-5 rounded-tr-lg" style={{ borderTop: "2.5px solid var(--iris-brand)", borderRight: "2.5px solid var(--iris-brand)" }} />
+            <div className="absolute bottom-0 left-0 w-5 h-5 rounded-bl-lg" style={{ borderBottom: "2.5px solid var(--iris-brand)", borderLeft: "2.5px solid var(--iris-brand)" }} />
+            <div className="absolute bottom-0 right-0 w-5 h-5 rounded-br-lg" style={{ borderBottom: "2.5px solid var(--iris-brand)", borderRight: "2.5px solid var(--iris-brand)" }} />
           </div>
 
           {/* Active Scan Beam */}
@@ -376,7 +379,7 @@ export default function ScannerScreen({ token, user, onScanComplete, onNav, acti
           )}
 
           {/* Top Floating Capture Step Pill + Scan Options */}
-          <div className="relative z-10 flex items-center justify-between gap-2 px-6 pt-5">
+          <div className="relative z-10 flex items-center justify-between gap-2 px-6 pt-6">
             <div
               className="px-3 py-1.5 rounded-[var(--radius-pill)] text-[11px] font-medium truncate"
               style={{
@@ -432,14 +435,21 @@ export default function ScannerScreen({ token, user, onScanComplete, onNav, acti
           <div className="relative z-10 flex-1 flex items-center justify-center px-6">
             {selectedFiles.length === 0 && !scanningStep && (
               <div className="relative flex items-center justify-center">
-                <svg width="64" height="64" viewBox="0 0 64 64" fill="none" aria-hidden="true" className="pointer-events-none">
-                  <path d="M32 4v56M4 32h56" stroke="var(--iris-lens-crosshair)" strokeWidth="1" strokeLinecap="round" />
+                <svg
+                  width="220"
+                  height="64"
+                  viewBox="0 0 220 64"
+                  fill="none"
+                  aria-hidden="true"
+                  className="pointer-events-none"
+                >
+                  <path d="M110 8v48M8 32h204" stroke="var(--iris-lens-crosshair)" strokeWidth="1" strokeLinecap="round" />
                 </svg>
                 <p
-                  className="absolute whitespace-nowrap t-caption text-center px-2.5 py-0.5 rounded-[var(--radius-xs)]"
+                  className="absolute whitespace-nowrap t-caption text-center px-3 py-0.5 rounded-[var(--radius-xs)]"
                   style={{
                     color: "var(--iris-lens-fg-muted)",
-                    background: "var(--iris-lens-overlay)",
+                    background: "var(--iris-lens-bg)",
                   }}
                 >
                   Align label inside frame
@@ -535,7 +545,7 @@ export default function ScannerScreen({ token, user, onScanComplete, onNav, acti
         </div>
 
         {/* Camera Shutter Bar */}
-        <div className="flex items-center justify-between px-6 py-3">
+        <div className="flex items-center justify-between px-6 py-1 flex-shrink-0">
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}

@@ -148,7 +148,7 @@ export default function AdminDashboard({ token, user, onNav, activeTab, onLogout
               </svg>
               {unreadCount > 0 && (
                 <span
-                  className="absolute top-1 right-1 min-w-[16px] h-4 px-1 rounded-[var(--radius-pill)] flex items-center justify-center text-[9px] font-semibold tabular-nums"
+                  className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-[var(--radius-pill)] flex items-center justify-center text-[9px] font-semibold tabular-nums"
                   style={{
                     background: "var(--iris-warn-solid)",
                     color: "#ffffff",

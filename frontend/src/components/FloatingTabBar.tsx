@@ -27,10 +27,11 @@ export default function FloatingTabBar<T extends string>({
   return (
     <nav
       aria-label={ariaLabel}
-      className="absolute left-0 right-0 z-30 flex items-center gap-1 no-print"
+      className="absolute z-30 grid grid-cols-4 items-center gap-1 no-print"
       style={{
-        bottom: "calc(14px + env(safe-area-inset-bottom, 0px))",
-        margin: "0 var(--space-4)",
+        left: 16,
+        right: 16,
+        bottom: "max(12px, env(safe-area-inset-bottom, 0px))",
         height: 62,
         padding: "var(--space-1)",
         borderRadius: "var(--radius-pill)",
@@ -49,7 +50,7 @@ export default function FloatingTabBar<T extends string>({
             type="button"
             onClick={() => onNav(tab.id)}
             aria-current={isActive ? "page" : undefined}
-            className="flex-1 h-full rounded-[var(--radius-pill)] flex flex-col items-center justify-center gap-[3px] cursor-pointer iris-press"
+            className="w-full min-w-0 h-full rounded-[var(--radius-pill)] flex flex-col items-center justify-center gap-[3px] cursor-pointer iris-press"
             style={{
               background: isActive ? "var(--iris-nav-pill)" : "transparent",
               transition:
